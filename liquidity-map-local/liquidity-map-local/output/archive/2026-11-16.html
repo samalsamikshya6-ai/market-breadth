@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+</head>
+<body>
+<title>Liquidity Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@600&display=swap">
+<style>
+/* Layout: verdict → market band → sector liquidity ledger → rotation quadrant → stock conviction layer */
+:root{
+  --bg:#f4f5f3; --surface:#fffffe; --line:#d9dcd6; --line-soft:#e8eae5;
+  --fg:#1b1f1c; --fg-dim:#5e665f; --fg-faint:#8b938c;
+  --accent:#0f6b5c; --accent-soft:#d9eae5;
+  --up:#1a7f4b; --down:#b03030; --flat:#8b938c; --warn:#9a6b10;
+  --up-fill:rgba(26,127,75,.13); --down-fill:rgba(176,48,48,.13);
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,sans-serif;
+  --serif:"IBM Plex Serif",Georgia,serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#12150f; --surface:#1a1e18; --line:#303629; --line-soft:#252a20;
+  --fg:#e9ece6; --fg-dim:#a1a99d; --fg-faint:#6d756a;
+  --accent:#4cbfa6; --accent-soft:#1c3a34;
+  --up:#4fc47e; --down:#e8706a; --flat:#6d756a; --warn:#d6a83c;
+  --up-fill:rgba(79,196,126,.15); --down-fill:rgba(232,112,106,.15);
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12150f; --surface:#1a1e18; --line:#303629; --line-soft:#252a20;
+  --fg:#e9ece6; --fg-dim:#a1a99d; --fg-faint:#6d756a;
+  --accent:#4cbfa6; --accent-soft:#1c3a34;
+  --up:#4fc47e; --down:#e8706a; --flat:#6d756a; --warn:#d6a83c;
+  --up-fill:rgba(79,196,126,.15); --down-fill:rgba(232,112,106,.15);
+  color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);margin:0;line-height:1.5;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1060px;margin:0 auto;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:26px 52px}
+h1,h2{text-wrap:balance;margin:0}
+.eyebrow{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--fg-faint)}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+.mast{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:baseline;border-bottom:2px solid var(--fg);padding-bottom:11px}
+.mast h1{font-family:var(--serif);font-size:clamp(25px,5vw,36px);letter-spacing:-.015em;line-height:1.05}
+.mast .stamp{margin-left:auto;text-align:right;font-family:var(--mono);font-size:10.5px;color:var(--fg-dim);line-height:1.7}
+
+.verdict{margin-top:22px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px}
+@media(max-width:760px){.verdict{grid-template-columns:1fr}}
+.read p{margin:0 0 10px;font-size:16px}
+.read p:last-child{margin-bottom:0}
+.read strong{font-weight:600}
+.gauges{display:flex;flex-direction:column;gap:9px}
+.g{background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:10px 12px}
+.g-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.g-lab{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--fg-faint)}
+.g-val{font-family:var(--mono);font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.bar{height:6px;border-radius:2px;background:var(--down-fill);margin-top:7px;overflow:hidden}
+.bar i{display:block;background:var(--up);height:100%}
+.bar.solo{background:var(--line-soft)}
+.bar.solo i{background:var(--accent)}
+.g-sub{font-family:var(--mono);font-size:10px;color:var(--fg-dim);margin-top:5px;font-variant-numeric:tabular-nums}
+
+.sec{margin-top:36px}
+.sec-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:14px}
+.sec-head h2{font-size:14.5px;font-weight:600}
+.sec-head .note{font-size:12px;color:var(--fg-dim);margin-left:auto}
+
+.ladder{display:flex;flex-direction:column;gap:1px;background:var(--line-soft);border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.rung{background:var(--surface);display:grid;grid-template-columns:120px minmax(0,1fr) 58px 54px;gap:11px;align-items:center;padding:9px 12px}
+@media(max-width:620px){.rung{grid-template-columns:92px minmax(0,1fr) 50px 46px;gap:7px;padding:8px 9px}}
+.rung-name{font-size:12.5px;font-weight:500;min-width:0}
+.rung-track{height:15px;background:var(--line-soft);border-radius:2px;position:relative;min-width:0}
+.rung-track i{position:absolute;top:0;bottom:0;border-radius:2px}
+.rung-track .zero{position:absolute;top:-2px;bottom:-2px;width:1px;background:var(--fg-faint);opacity:.55}
+.rung-fig{font-family:var(--mono);font-size:11.5px;text-align:right;font-variant-numeric:tabular-nums}
+.rung.hd{background:transparent;padding:8px 12px 2px}
+.rung.hd span{font-family:var(--mono);font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--fg-faint);text-align:right}
+.rung.hd span:first-child,.rung.hd span:nth-child(2){text-align:left}
+
+.tbl-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:3px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:660px}
+th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+th{font-family:var(--mono);font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--fg-faint);
+  font-weight:500;position:sticky;top:0;background:var(--surface);border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
+th:hover{color:var(--fg)}
+th.on{color:var(--accent)}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--surface);z-index:1}
+th:first-child{z-index:2}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:var(--accent-soft)}
+td{font-family:var(--mono);font-size:11.5px;font-variant-numeric:tabular-nums}
+td.name{font-family:var(--sans);font-size:12.5px;font-weight:500}
+.up{color:var(--up)}.down{color:var(--down)}.flat{color:var(--flat)}
+.mbar{display:inline-flex;width:58px;height:7px;border-radius:1px;overflow:hidden;background:var(--line-soft);vertical-align:middle;margin-right:6px}
+.mbar i{height:100%;display:block}
+.tag{display:inline-block;font-family:var(--mono);font-size:9px;letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;border-radius:2px;border:1px solid currentColor}
+.t-lead{color:var(--up)}.t-impr{color:var(--accent)}.t-weak{color:var(--warn)}.t-lag{color:var(--down)}
+
+.quad-wrap{background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:6px}
+.quad-scroll{overflow-x:auto}
+svg.quad{display:block;width:100%;min-width:560px;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:5px 16px;margin-top:10px;font-family:var(--mono);font-size:10px;color:var(--fg-dim)}
+.legend b{font-weight:600;color:var(--fg);font-family:var(--sans);font-size:10.5px}
+
+.two{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px}
+@media(max-width:800px){.two{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:13px 14px}
+.panel h3{font-size:12.5px;font-weight:600;margin:0 0 3px}
+.panel .sub{font-size:11.5px;color:var(--fg-dim);margin:0 0 11px}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) 58px 50px;gap:9px;align-items:baseline;
+  padding:5px 0;border-bottom:1px solid var(--line-soft)}
+.srow:last-child{border-bottom:none}
+.srow .s{font-size:12px;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.srow .s em{font-style:normal;color:var(--fg-faint);font-size:10.5px;font-family:var(--mono)}
+.srow .v{font-family:var(--mono);font-size:11.5px;text-align:right;font-variant-numeric:tabular-nums}
+.srow-h{display:grid;grid-template-columns:minmax(0,1fr) 58px 50px;gap:9px;padding-bottom:4px;
+  border-bottom:1px solid var(--line);margin-bottom:2px}
+.srow-h span{font-family:var(--mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--fg-faint);text-align:right}
+.srow-h span:first-child{text-align:left}
+
+.note-box{margin-top:14px;background:var(--surface);border:1px dashed var(--line);border-radius:3px;padding:14px 16px}
+.note-box h3{font-size:12.5px;font-weight:600;margin:0 0 5px}
+.note-box p{margin:0 0 9px;font-size:12.5px;color:var(--fg-dim);max-width:70ch}
+.note-box p:last-child{margin-bottom:0}
+footer{margin-top:34px;padding-top:12px;border-top:1px solid var(--line);font-family:var(--mono);font-size:10px;color:var(--fg-faint);line-height:1.8}
+/* drill-down tree */
+.segbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:9px}
+.segbar button{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;
+  padding:6px 13px;border:1px solid var(--line);background:var(--surface);color:var(--fg-dim);
+  border-radius:2px;cursor:pointer;transition:.12s}
+.segbar button:hover{border-color:var(--accent);color:var(--fg)}
+.segbar button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+:root[data-theme="dark"] .segbar button[aria-pressed="true"]{color:#0d1510}
+.perdiv{width:1px;height:20px;background:var(--line);margin:0 5px}
+.fb.su{color:var(--warn)}
+.segmeta{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--fg-dim)}
+.segmeta b{color:var(--fg);font-weight:600}
+.fb{font-style:normal;font-family:var(--mono);font-size:8.5px;letter-spacing:.06em;text-transform:uppercase;
+  padding:1px 4px;border-radius:2px;margin-left:7px;border:1px solid currentColor;vertical-align:1px}
+.fb.fo{color:var(--accent)}
+.fb.ca{color:var(--fg-faint)}
+.treebar{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-bottom:11px}
+.treebar button{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;
+  padding:5px 11px;border:1px solid var(--line);background:var(--surface);color:var(--fg-dim);
+  border-radius:2px;cursor:pointer;transition:.12s}
+.treebar button:hover{border-color:var(--accent);color:var(--fg)}
+.treekey{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--fg-faint);display:flex;align-items:center;gap:3px}
+.kb{display:inline-block;width:9px;height:9px;border-radius:1px;vertical-align:middle}
+.tree{border:1px solid var(--line);border-radius:3px;background:var(--surface);overflow:hidden}
+.trow{display:grid;align-items:center;gap:10px;cursor:pointer;border-bottom:1px solid var(--line-soft);
+  transition:background .1s;padding:9px 12px}
+.trow[hidden]{display:none}
+.trow:hover{background:var(--accent-soft)}
+.trow:last-child{border-bottom:none}
+.trow.lv0{grid-template-columns:18px minmax(0,1fr) 88px 52px 58px 62px 60px 100px;font-weight:600}
+.trow.lv1{grid-template-columns:18px minmax(0,1fr) 88px 52px 58px 62px 60px 100px;padding-left:30px;background:var(--bg)}
+.trow.lv1:hover{background:var(--accent-soft)}
+.trow.lv2{grid-template-columns:18px minmax(0,1fr) 88px 52px 58px 62px 60px 100px;padding-left:52px;cursor:default}
+.trow.lv2:hover{background:transparent}
+@media(max-width:700px){
+  .trow.lv0,.trow.lv1,.trow.lv2{grid-template-columns:15px minmax(0,1fr) 66px 46px 52px;gap:6px;font-size:11.5px}
+  .trow .hidesm{display:none}
+  .trow.lv1{padding-left:20px}.trow.lv2{padding-left:34px}
+}
+.tw{font-family:var(--mono);font-size:10px;color:var(--fg-faint);text-align:center;user-select:none;
+  transition:transform .15s;display:inline-block}
+.tw.open{transform:rotate(90deg)}
+.tname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
+.trow.lv0 .tname{font-size:13px}
+.trow.lv2 .tname{font-family:var(--mono);font-size:11.5px;font-weight:500}
+.tnum{font-family:var(--mono);font-size:11.5px;font-variant-numeric:tabular-nums;text-align:right}
+.tshare{display:flex;align-items:center;gap:5px;justify-content:flex-end}
+.tbarw{flex:1;height:6px;background:var(--line-soft);border-radius:1px;overflow:hidden;min-width:0}
+.tbarw i{display:block;height:100%;background:var(--accent)}
+.thead{display:grid;gap:10px;padding:7px 12px;border-bottom:1px solid var(--line);
+  grid-template-columns:18px minmax(0,1fr) 88px 52px 58px 62px 60px 100px;background:var(--surface)}
+.thead span{font-family:var(--mono);font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--fg-faint);text-align:right}
+.thead span:nth-child(2){text-align:left}
+@media(max-width:700px){.thead{grid-template-columns:15px minmax(0,1fr) 66px 46px 52px;gap:6px}}
+.tsig{font-family:var(--mono);font-size:9px;letter-spacing:.05em;text-transform:uppercase;
+  padding:2px 5px;border-radius:2px;border:1px solid currentColor;text-align:center;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div class="wrap">
+
+<div class="mast">
+  <h1>Liquidity Map</h1>
+  <div class="stamp">NSE cash market · close<br>Mon 16 Nov 2026</div>
+</div>
+
+<div class="verdict">
+  <div class="read">
+    <div class="eyebrow" style="margin-bottom:6px">The read</div>
+    <p><strong>₹90,227 cr traded across 743 classified stocks and 43.8% of it was delivery.</strong> Turnover fell 7% on the previous session's ₹96,946 cr, and delivery rose from 41.4%. The Nifty 500 closed +0.08%, the Nifty 50 +0.58%. Breadth was 176 of 495 Nifty 500 names up against 319 down, 35.6%. The cap ladder tilts to the large caps: Nifty 50 +0.58% against Microcap 250 -1.47%.</p>
+    <p><strong>Financial Services took the most turnover</strong> — 23.7% of the day at 53.1% delivery with 38% of its names up, a Flow of -1.61 against its 21-session share. The weight sits in HDFCBANK (₹2,205 cr at 62.4% delivery, +1.55%), SBIN (₹1,771 cr at 64.3% delivery, +0.97%), ICICIBANK (₹1,596 cr at 69.0% delivery, +0.09%).</p>
+    <p><strong>Liquidity moved toward Auto & Components and away from Information Technology.</strong> Auto & Components shows Flow +4.46 at 36.8% delivery and 35% breadth; Information Technology reads -4.71 while its price breadth is 18%, so price and liquidity are leaving together. </p>
+    <p><strong>Where the turnover was not kept.</strong> Above ₹300 cr, the thinnest delivery was KAYNES (₹2,912 cr, 15.2% delivered, -13.12%), BELRISE (₹2,137 cr, 10.8% delivered, +9.24%), KALYANKJIL (₹1,481 cr, 16.5% delivered, +1.60%), TVSSCS (₹515 cr, 9.9% delivered, +12.23%), DEEPAKFERT (₹493 cr, 8.5% delivered, +7.21%). On its own five-day average, TVSSCS ran 125× at 9.9% delivery (+12.23%), BELRISE ran 42× at 10.8% delivery (+9.24%), KAYNES ran 17× at 15.2% delivery (-13.12%), GALLANTT ran 17× at 9.7% delivery (+3.46%).</p>
+    <p><strong>Largest moves on heavy turnover.</strong> PRICOLLTD -17.76% on ₹549 cr at 38.0% delivery (15.2× its average), V2RETAIL -14.91% on ₹739 cr at 28.0% delivery, KAYNES -13.12% on ₹2,912 cr at 15.2% delivery (16.9× its average), TVSSCS +12.23% on ₹515 cr at 9.9% delivery (124.5× its average). Delivery near or above the 43.8% market line means stock genuinely changed hands; well below it means the move was traded, not taken.</p>
+    <p><strong>At industry level</strong> the thinnest conviction is Industrial Manufacturing — ₹3,667 cr at 20.1% delivery on 0% breadth. The widest is Consumable Fuels at 67.7%.</p>
+  </div>
+
+  <div class="gauges">
+    <div class="g">
+      <div class="g-top"><span class="g-lab">Breadth · Nifty 500</span><span class="g-val down">35.6%</span></div>
+      <div class="bar"><i style="width:35.6%"></i></div>
+      <div class="g-sub">176 adv · 319 dec · computed from bhavcopy</div>
+    </div>
+    <div class="g">
+      <div class="g-top"><span class="g-lab">Market delivery</span><span class="g-val">43.8%</span></div>
+      <div class="bar solo"><i style="width:43.8%"></i></div>
+      <div class="g-sub">₹39,497 cr of ₹90,227 cr turnover</div>
+    </div>
+    <div class="g">
+      <div class="g-top"><span class="g-lab">India VIX</span><span class="g-val" style="color:var(--warn)">15.68</span></div>
+      <div class="bar solo"><i style="width:35%"></i></div>
+      <div class="g-sub">+1.18% · Nifty 500 P/E 22.18 · P/B 3.33</div>
+    </div>
+  </div>
+</div>
+
+<div class="sec">
+  <div class="sec-head"><h2>Market · where in the size curve</h2><span class="note">One-month change vs Nifty 500</span></div>
+  <div class="ladder" id="ladder"></div>
+</div>
+
+<div class="sec">
+  <div class="sec-head"><h2>Sector → Industry → Stock</h2>
+    <span class="note">Click any row to open the level beneath it</span></div>
+  <div class="segbar">
+    <button data-per="day" aria-pressed="true">Today</button>
+    <button data-per="week" aria-pressed="false">This week</button>
+    <button data-per="month" aria-pressed="false">This month</button>
+    <span class="perdiv"></span>
+    <button data-seg="all" aria-pressed="true">All stocks</button>
+    <button data-seg="fno" aria-pressed="false">F&amp;O only</button>
+    <button data-seg="cash" aria-pressed="false">Cash only</button>
+    <span class="segmeta"><span id="segcount"></span> &nbsp;·&nbsp; segment delivery <b id="segbase"></b></span>
+  </div>
+  <div class="treebar">
+    <button id="t-exp">Expand all</button>
+    <button id="t-col">Collapse all</button>
+    <span class="treekey" id="pernote"></span>
+  </div>
+  <div class="tree" id="tree"></div>
+</div>
+<div class="sec">
+  <div class="sec-head"><h2>Sector · price rotation</h2><span class="note">Official closes · RS vs Nifty 500 (1W +2.27%, 1M +7.78%)</span></div>
+  <div class="quad-wrap"><div class="quad-scroll"><svg class="quad" id="quad" viewBox="0 0 780 420" role="img"
+    aria-label="Sectors plotted by one-month and one-week relative strength against the Nifty 500"></svg></div></div>
+  <div class="legend">
+    <span><b style="color:var(--up)">Leading</b> strong both — liquidity already there</span>
+    <span><b style="color:var(--accent)">Improving</b> weak month, strong week — money arriving</span>
+    <span><b style="color:var(--warn)">Weakening</b> strong month, weak week — money leaving</span>
+    <span><b style="color:var(--down)">Lagging</b> weak both — funding source</span>
+  </div>
+</div>
+
+<div class="sec">
+  <div class="sec-head"><h2>Stock · conviction layer</h2><span class="note">Stocks above ₹300 cr turnover</span></div>
+  <div class="two">
+    <div class="panel">
+      <h3>Highest delivery value</h3>
+      <p class="sub">Turnover confirmed by stock actually taken home. This is accumulation.</p>
+      <div class="srow-h"><span>Stock</span><span>Dlv ₹cr</span><span>Dlv %</span></div>
+      <div id="conv"></div>
+    </div>
+    <div class="panel">
+      <h3>Churn warning</h3>
+      <p class="sub">Heavy turnover, almost no delivery. Price moved, nobody kept it.</p>
+      <div class="srow-h"><span>Stock</span><span>T/O ₹cr</span><span>Dlv %</span></div>
+      <div id="churn"></div>
+    </div>
+  </div>
+  <div class="note-box">
+    <h3>Two notes on method</h3>
+    <p><strong>Industry coverage is complete.</strong> All 743 stocks carry NSE's four-tier classification, so every turnover and delivery figure above sums across the full universe. Today's bhavcopy introduced no new classified listings and dropped none, so the mapping carried over intact. It only needs refreshing at index rebalance, roughly twice a year.</p>
+    <p><strong>A longer baseline for × avg.</strong> The × avg badge currently compares the session against the five preceding ones, which is responsive but noisy — one quiet week inflates the multiple. Widening it to a 20-session norm would make the extremes harder to fake; the 21 sessions already loaded each evening are enough to do it.</p>
+  </div>
+</div>
+
+<footer>
+  Sources: NSE full securities bhavcopy (16-Nov-2026) for turnover, delivery and breadth; official ind_close_all index files (16-Nov, 05-Nov, 15-Oct) for index levels and changes; Nifty Total Market, Microcap 250 and Nifty 500 constituent files for sector classification. All figures are official end-of-day, not intraday snapshots.<br>
+  Universe is 743 EQ-series stocks carrying an NSE sector classification — 81.1% of total EQ turnover — all 743 of which also carry a four-tier industry label. Today is the 16 Nov session; This week aggregates six bhavcopies, 6 Nov to 16 Nov; This month aggregates 21 sessions, 15 Oct to 16 Nov (20 Oct was a holiday; NSE served a stale duplicate of the 19 Oct file for that date, which is excluded). Flow is a group's share of the latest session's turnover minus its share across the 21-session month, in percentage points, and is computed within whichever F&amp;O / cash view is selected. The × avg ratio compares the session's turnover with the same stock's mean turnover over the five preceding sessions. Industries below ₹3 cr turnover in the selected segment are omitted; each industry lists its eight largest stocks by turnover. F&amp;O membership is from NSE's fo_mktlots file (224 underlyings, 218 of them in this universe); every other stock is cash-only. Delivery colouring and all signals are measured against the selected segment's own turnover-weighted delivery, shown above the table. ETFs and unclassified recent listings are excluded. Delivery value is turnover × delivery %. Sector breadth is the share of that sector's stocks closing up.<br>
+  For research. Not investment advice.
+</footer>
+</div>
+
+<script>
+const LAD=[
+ {n:"Nifty 50",m:11.80,d:0.58},
+ {n:"Nifty 500",m:7.78,d:0.08,bench:true},
+ {n:"Midcap 150",m:3.52,d:-0.41},
+ {n:"Smallcap 250",m:-0.34,d:-0.94},
+ {n:"Microcap 250",m:-2.25,d:-1.47}];
+const BM=7.78;
+const sgn=v=>(v>0?"+":"")+v.toFixed(2);
+const cls=v=>v>0.005?"up":v<-0.005?"down":"flat";
+(function(){
+  const el=document.getElementById("ladder"),mx=8.2;
+  el.insertAdjacentHTML("beforeend",'<div class="rung hd"><span>Tier</span><span>1M vs benchmark</span><span>1M %</span><span>Day %</span></div>');
+  LAD.forEach(r=>{
+    const rel=r.m-BM,p=Math.min(Math.abs(rel)/mx,1)*50,up=rel>=0;
+    el.insertAdjacentHTML("beforeend",`<div class="rung">
+      <span class="rung-name">${r.n}${r.bench?' <span class="num" style="color:var(--fg-faint);font-size:9.5px">bench</span>':''}</span>
+      <span class="rung-track"><span class="zero" style="left:50%"></span>
+      <i style="${up?`left:50%;width:${p}%`:`right:50%;width:${p}%`};background:${up?'var(--up)':'var(--down)'}"></i></span>
+      <span class="rung-fig ${cls(r.m)}">${sgn(r.m)}</span>
+      <span class="rung-fig ${cls(r.d)}">${sgn(r.d)}</span></div>`);
+  });
+})();
+
+
+
+
+
+const FLAT={"S":["Auto & Components","Capital Goods","Chemicals","Construction","Construction Materials","Consumer Durables","Consumer Services","Diversified","FMCG","Financial Services","Forest Materials","Healthcare","Information Technology","Media & Entertainment","Metals & Mining","Oil, Gas & Fuels","Power","Realty","Services","Telecommunication","Textiles","Utilities"],"I":["Aerospace & Defence","Agri Food & Other","Agri/Constr Vehicles","Auto Components","Automobiles","Banks","Beverages","Capital Markets","Cement","Chemicals & Petchem","Cigarettes & Tobacco","Commercial Services","Construction","Consumable Fuels","Consumer Durables","Diversified","Diversified FMCG","Diversified Metals","Electrical Equipment","Engineering Services","Entertainment","Ferrous Metals","Fertilizers & Agrochem","Finance","Fintech","Food Products","Gas","Healthcare Equipment","Healthcare Services","Household Products","IT - Hardware","IT - Services","IT - Software","Industrial Manufacturing","Industrial Products","Insurance","Leisure Services","Metals Trading","Minerals & Mining","Non-Ferrous Metals","Oil","Other Consumer Svcs","Other Utilities","Paper & Forest","Personal Products","Petroleum Products","Pharma & Biotech","Power","Realty","Retailing","Telecom - Services","Telecom Equipment","Textiles","Transport Infrastructure","Transport Services"],"D":[["KAYNES",1,33,1,2911.8,15.2,-13.12,3770.9,18.8,-9.49,7133.8,21.9,-9.01,16.95],["HDFCBANK",9,5,1,2205.2,62.4,1.55,22602.7,63.7,7.43,60380.6,60.5,14.89,0.54],["BELRISE",0,3,0,2137.1,10.8,9.24,2394.2,15.0,7.75,3317.5,23.8,1.37,41.55],["BHARTIARTL",19,50,1,2056.9,63.2,2.26,11641.4,63.2,4.7,44375.1,67.8,20.0,1.07],["SBIN",9,5,1,1770.9,64.3,0.97,13137.6,57.0,8.36,30593.4,51.6,14.2,0.78],["ICICIBANK",9,5,1,1596.2,69.0,0.09,21171.4,66.3,5.67,54100.0,62.9,18.41,0.41],["LAURUSLABS",11,46,1,1562.1,40.8,-8.42,4861.1,46.9,-5.37,13271.6,44.7,8.99,2.37],["KALYANKJIL",5,14,1,1480.7,16.5,1.6,13168.3,18.4,26.46,16827.2,20.6,25.56,0.63],["ITC",8,16,1,1439.6,46.6,3.54,3867.0,47.4,5.83,12084.3,52.3,12.85,2.97],["EICHERMOT",0,4,1,1324.6,33.8,-0.67,3392.3,44.0,-1.48,8240.8,50.5,7.29,3.2],["TMPV",0,4,1,1237.1,40.4,-8.7,2376.2,42.2,-10.66,5736.3,44.8,-7.54,5.43],["RELIANCE",15,45,1,1025.7,47.3,0.38,12644.3,54.6,2.39,55901.7,51.6,14.49,0.44],["DIVISLAB",11,46,1,1009.2,51.5,-3.16,8167.3,44.3,9.26,18262.5,54.0,22.8,0.7],["BAJFINANCE",9,23,1,910.3,68.1,-0.63,6482.4,57.4,3.74,21437.8,61.9,15.99,0.82],["BSE",9,7,1,890.3,44.0,-1.28,7303.4,37.8,2.57,27512.1,39.0,16.46,0.69],["PAYTM",9,24,1,889.8,50.3,-2.53,4543.2,42.1,6.13,11257.5,40.9,10.42,1.22],["ETERNAL",6,49,1,874.7,54.2,2.05,4353.8,52.9,3.57,19858.0,54.4,17.44,1.26],["ATHERENERG",0,4,1,873.7,35.2,-0.28,2845.9,30.7,9.05,12631.8,29.2,32.22,2.21],["MARUTI",0,4,1,840.2,60.5,-2.2,5568.9,62.0,-0.64,14323.3,55.2,12.46,0.89],["HINDALCO",14,39,1,826.2,64.3,-2.15,5933.8,54.2,-1.55,11578.1,55.7,4.62,0.81],["MAXHEALTH",11,28,1,821.1,27.0,6.63,1803.0,42.7,8.36,7326.3,56.1,18.46,4.18],["V2RETAIL",6,49,0,739.0,28.0,-14.91,3787.0,28.3,-13.45,4830.0,31.0,-18.17,1.21],["COALINDIA",15,13,1,722.9,67.8,-1.49,2066.0,60.9,0.81,6936.1,57.1,-4.68,2.69],["AXISBANK",9,5,1,716.3,65.2,0.86,5790.3,60.3,4.88,18527.8,60.0,6.15,0.71],["PNB",9,5,1,698.3,40.1,1.25,4490.5,41.8,14.66,9007.0,43.0,22.02,0.92],["KOTAKBANK",9,5,1,658.3,56.6,1.16,5763.4,63.4,5.82,21295.2,65.9,12.82,0.64],["AMBER",5,14,1,643.9,23.8,-7.68,3302.8,18.2,-5.06,4856.0,22.8,-5.91,1.21],["POWERINDIA",1,18,1,606.1,31.4,-2.25,5866.1,27.7,9.52,11849.4,33.2,1.63,0.58],["CUPID",8,44,0,602.6,42.7,-4.21,4148.4,29.8,6.05,11122.4,32.3,2.06,0.85],["TDPOWERSYS",1,18,0,582.0,25.1,-0.33,7191.6,29.3,-5.04,10696.2,34.2,-18.92,0.44],["ABB",1,18,1,565.4,24.1,-2.26,2127.4,35.1,4.03,5242.3,35.9,-1.49,1.81],["MCX",9,7,1,565.3,42.2,0.26,5471.1,34.7,10.8,15926.9,38.8,14.74,0.58],["INFY",12,32,1,555.7,44.4,0.32,6118.5,50.7,-1.91,35424.5,53.1,5.25,0.5],["PRICOLLTD",0,3,0,548.6,38.0,-17.76,728.7,40.6,-15.51,1164.9,43.3,-8.85,15.23],["APOLLOHOSP",11,28,1,527.8,51.2,2.87,2445.4,56.1,4.78,8922.8,55.7,12.1,1.38],["TVSSCS",18,54,0,514.9,9.9,12.23,535.6,11.5,15.29,619.7,16.8,8.95,124.51],["SHRIRAMFIN",9,23,1,504.9,65.5,0.87,3337.4,54.5,1.49,11673.7,54.1,2.99,0.89],["APOLLO",1,0,0,494.3,27.6,-1.05,4290.6,26.4,8.27,13006.5,23.1,11.6,0.65],["DEEPAKFERT",2,9,0,493.0,8.5,7.21,642.0,14.9,16.29,1185.0,26.8,-1.04,16.54],["LENSKART",6,49,0,480.6,63.1,1.06,2612.3,63.7,2.28,7647.6,55.3,11.83,1.13],["LT",3,12,1,470.0,58.8,-0.09,6075.8,61.1,2.22,19768.4,55.7,13.67,0.42],["TITAN",5,14,1,445.8,65.7,1.34,4425.7,51.3,1.56,9344.9,52.9,10.49,0.56],["POLICYBZR",9,24,1,445.4,34.5,-2.15,2730.1,37.1,11.23,6773.1,39.6,2.0,0.97],["TCS",12,32,1,433.7,37.5,-0.1,4712.4,49.5,-3.63,24664.0,51.3,4.34,0.51],["CUMMINSIND",1,34,1,429.2,41.5,-3.11,3180.6,52.0,4.29,8712.7,53.3,-11.68,0.78],["APLAPOLLO",1,34,1,422.0,37.5,-0.06,1128.7,45.5,2.55,3559.6,48.3,4.18,2.99],["M&M",0,4,1,415.3,50.6,0.18,7386.9,53.0,6.76,19153.4,56.0,19.52,0.3],["INOXWIND",1,18,1,413.8,23.1,-7.68,825.4,23.6,-9.44,1900.9,25.6,-14.84,5.03],["MEESHO",6,49,0,402.7,47.2,-2.29,2706.2,48.5,7.56,6372.0,45.4,10.0,0.87],["ASHOKLEY",1,2,1,391.7,26.1,-1.01,2068.2,41.1,-1.6,6634.2,40.3,15.51,1.17],["NATCOPHARM",11,46,0,376.3,26.1,2.25,823.9,32.1,4.02,1378.3,41.3,5.88,4.2],["GALLANTT",1,34,0,372.0,9.7,3.46,483.7,15.5,1.33,4266.6,7.8,-4.33,16.66],["WABAG",21,42,0,363.0,25.8,-7.14,1048.7,33.2,1.54,2262.8,40.1,-2.58,2.65],["IDEA",19,50,1,354.5,20.4,-0.32,2449.7,22.1,-2.79,8730.9,26.0,-1.1,0.85],["TATASTEEL",14,21,1,349.6,43.7,-2.37,3182.1,39.5,0.14,8922.7,44.5,4.45,0.62],["LICI",9,35,1,347.4,53.0,0.18,2568.7,58.4,-1.96,7069.6,61.0,1.52,0.78],["INDIGO",18,54,1,346.5,59.5,-0.77,3432.2,52.4,2.29,9298.5,46.2,17.49,0.56],["LICHSGFIN",9,23,1,339.1,45.8,3.49,1171.5,44.8,14.46,2677.5,46.4,13.18,2.04],["GROWW",9,7,0,337.0,53.2,-0.01,7349.3,50.9,0.46,16054.9,50.2,16.83,0.24],["YESBANK",9,5,1,333.2,37.4,3.44,2261.7,32.6,10.96,7175.0,37.4,-15.0,0.86],["BHEL",1,18,1,315.2,43.0,-1.42,2378.3,38.8,2.87,9661.0,38.6,-7.31,0.76],["PCJEWELLER",5,14,0,314.1,28.7,-2.58,3018.7,24.6,-2.96,27970.1,19.6,4.35,0.58],["COFORGE",12,32,1,306.0,54.2,-0.89,2134.8,49.6,-3.32,10605.4,47.2,4.25,0.84],["CHOLAFIN",9,23,1,300.4,56.2,-0.01,1863.8,60.5,5.1,6943.6,58.5,18.35,0.96],["ASIANPAINT",5,14,1,297.1,40.5,0.9,1476.8,52.8,1.95,5486.1,50.1,9.73,1.26],["HCLTECH",12,32,1,293.5,53.4,0.48,2502.8,52.9,-3.21,10774.1,54.6,4.34,0.66],["PFC",9,23,1,292.8,51.1,-0.43,1435.2,52.0,1.03,5479.2,54.3,-3.4,1.28],["BANKBARODA",9,5,1,288.0,57.4,-1.33,2934.2,48.6,8.22,6129.2,49.3,17.99,0.54],["DIXON",5,14,1,287.9,41.2,0.72,1880.6,37.2,2.17,9732.7,34.3,0.55,0.9],["SWIGGY",6,49,1,284.1,28.0,2.14,2151.6,36.0,0.63,10090.2,35.5,-17.43,0.76],["PFOCUS",13,20,0,284.0,13.8,-0.87,820.3,11.8,-7.16,2662.3,14.2,-5.27,2.65],["NETWEB",12,31,0,283.1,31.1,-3.27,4112.7,22.8,0.88,13990.6,23.7,-19.9,0.37],["ADANIGREEN",16,47,1,277.9,41.0,0.26,1746.4,38.9,-0.59,4967.7,36.4,6.69,0.95],["BEL",1,0,1,276.0,57.6,0.14,2317.7,51.0,1.59,8619.9,51.6,4.98,0.68],["GVT&D",1,18,1,273.9,38.0,-1.88,2522.3,40.7,4.63,7697.5,45.9,3.51,0.61],["TECHM",12,32,1,272.1,58.3,0.7,2183.4,58.3,-2.54,14578.5,48.0,12.77,0.71],["MOTHERSON",0,3,1,271.4,50.2,-1.1,2407.1,48.0,-2.99,5770.8,50.3,1.99,0.64],["AUROPHARMA",11,46,1,268.6,48.9,-1.6,2005.6,52.6,0.5,4692.9,52.5,7.88,0.77],["PPLPHARMA",11,46,0,265.6,33.8,0.16,724.6,39.7,2.64,5628.6,25.1,26.29,2.89],["TVSMOTOR",0,4,1,262.9,50.9,-0.93,2086.9,55.2,0.07,6739.5,51.1,12.17,0.72],["PREMIERENE",1,18,1,262.2,37.5,-8.19,616.7,38.4,-6.8,2077.8,39.2,-10.89,3.7],["UNIONBANK",9,5,1,261.4,53.2,1.28,2140.2,47.9,9.36,7086.6,47.5,18.16,0.7],["ANGELONE",9,7,1,256.4,36.2,-0.24,1591.4,39.3,6.75,4739.3,34.5,13.76,0.96],["FORTIS",11,28,1,256.2,28.8,5.13,831.9,48.7,-2.02,2342.4,52.6,7.09,2.23],["CANBK",9,5,1,256.1,41.1,1.14,2834.2,43.5,7.73,7254.7,44.2,6.12,0.5],["GRASIM",4,8,1,256.1,47.3,1.66,1952.6,49.8,-4.44,4195.4,52.1,7.36,0.75],["ADANIPORTS",18,53,1,255.8,53.0,-0.54,2852.5,55.7,0.45,10738.3,54.6,8.25,0.49],["WAAREEENER",1,18,1,254.7,33.8,-4.12,1544.5,26.2,-0.34,4701.9,33.8,-2.98,0.99],["MANAPPURAM",9,23,1,249.2,37.6,-1.36,1960.5,31.1,-6.81,3830.2,34.6,-6.23,0.73],["JSWSTEEL",14,21,1,248.5,64.2,-0.99,1736.7,58.2,-1.55,6118.4,55.1,13.47,0.83],["PATANJALI",8,1,1,248.5,28.2,-4.82,1117.7,31.4,-2.43,4154.5,34.7,8.66,1.43],["SUNPHARMA",11,46,1,244.1,53.9,-0.66,2557.6,59.7,2.1,8642.7,57.4,6.93,0.53],["HDFCLIFE",9,35,1,238.0,48.5,2.07,1395.0,45.8,11.16,3117.7,47.2,11.11,1.03],["SAILIFE",11,46,0,236.2,44.5,-6.67,5594.4,18.7,12.9,6652.6,24.1,25.7,0.22],["ONGC",15,40,1,230.7,61.5,0.88,2698.2,58.8,-1.31,6097.4,59.7,0.66,0.47],["TATAPOWER",16,47,1,230.2,48.2,-0.72,2189.9,42.7,-5.23,4462.4,44.5,-2.12,0.59],["VEDL",14,17,1,229.0,31.1,-2.57,1423.3,45.4,-4.09,5448.2,46.9,1.2,0.96],["NAVINFLUOR",2,9,1,227.7,53.6,-1.12,1775.7,43.9,11.81,4223.0,46.7,16.94,0.74],["SAIL",14,21,1,221.7,46.8,-4.23,1929.6,41.6,-2.06,5419.3,43.1,-0.74,0.65],["ADANIPOWER",16,47,1,221.0,37.2,-0.18,1482.5,37.1,0.63,7083.6,38.1,5.2,0.88],["HINDUNILVR",8,16,1,218.1,54.8,0.37,1669.9,57.6,0.92,6210.4,52.2,5.53,0.75],["CDSL",9,7,1,217.4,37.2,-0.91,2063.5,37.8,7.49,4406.9,34.7,11.67,0.59],["IIFL",9,23,0,216.1,46.0,1.75,3083.4,32.6,7.92,5145.0,38.1,9.67,0.38],["FEDERALBNK",9,5,1,216.0,47.5,0.29,1684.4,52.2,6.94,6485.4,45.4,9.7,0.74],["ADANIENT",14,37,1,215.8,30.0,-1.08,1715.2,33.2,-2.72,6978.8,32.5,-2.34,0.72],["TMCV",1,2,0,215.3,36.6,-1.22,2181.8,47.9,-0.19,6583.9,45.9,3.13,0.55],["HAL",1,0,1,213.6,36.7,-0.43,3319.0,33.0,-5.04,9080.2,44.7,-2.92,0.34],["ULTRACEMCO",4,8,1,207.6,53.1,1.4,1862.1,57.7,0.16,6897.1,54.8,13.66,0.63],["VIYASH",11,46,0,199.7,40.4,-7.42,579.7,49.3,1.53,1346.2,48.9,1.46,2.63],["HEROMOTOCO",0,4,1,198.7,56.6,-0.47,1678.4,56.4,-2.8,6370.9,52.0,6.77,0.67],["BANKINDIA",9,5,1,197.1,44.6,-0.73,1249.3,41.8,10.05,3078.6,41.7,13.75,0.94],["INDHOTEL",6,36,1,196.4,59.6,-0.48,2920.1,64.0,1.26,11395.4,59.5,22.14,0.36],["HINDCOPPER",14,39,0,190.1,45.6,-2.11,2030.1,31.4,0.75,4983.0,36.6,-7.93,0.52],["APARINDS",1,18,0,189.7,52.8,1.12,2053.5,47.0,-5.01,6466.9,43.4,-17.24,0.51],["MUTHOOTFIN",9,23,1,188.2,45.1,-2.22,1616.1,44.7,-2.18,4764.2,40.3,7.64,0.66],["BHARATFORG",0,3,1,182.0,61.6,-2.03,1494.7,55.7,-2.17,4935.1,52.2,-6.73,0.69],["CGPOWER",1,18,1,181.7,42.6,-1.12,2398.5,38.2,1.22,6859.5,40.5,-5.13,0.41],["MARICO",8,1,1,179.5,65.0,1.52,1169.9,68.6,2.92,4971.8,53.7,15.65,0.91],["BAJAJ-AUTO",0,4,1,177.7,52.5,-1.07,2384.7,62.9,-0.22,7523.7,55.3,4.72,0.4],["NTPC",16,47,1,177.1,60.4,0.67,1739.7,60.1,1.44,6161.9,59.7,2.41,0.57],["POWERGRID",16,47,1,176.7,57.4,1.85,1684.3,62.1,0.4,5707.7,61.4,5.32,0.59],["JIOFIN",9,23,1,175.2,50.0,-0.66,1796.8,47.5,-1.58,6596.6,42.4,3.2,0.54],["PERSISTENT",12,32,1,174.7,45.4,-0.41,1495.1,48.8,-2.14,9202.9,47.4,1.36,0.66],["CIPLA",11,46,1,174.1,60.5,0.19,1257.8,60.8,-0.68,4188.7,57.5,6.08,0.8],["SONACOMS",0,3,1,172.6,56.4,-2.18,796.2,53.9,-1.78,5698.0,43.5,11.4,1.38],["NESTLEIND",8,25,1,172.4,51.9,2.68,1137.3,58.2,3.08,5324.9,50.3,-6.23,0.89],["HINDZINC",14,39,1,172.1,42.3,-0.84,960.7,46.5,-3.6,4549.9,43.9,1.89,1.09],["JSLL",6,36,0,171.8,26.4,-9.25,354.1,34.4,-10.08,622.9,39.3,-19.3,4.71],["SUZLON",1,18,1,171.7,36.3,-2.14,1225.2,38.6,-3.01,6656.2,39.6,-8.26,0.81],["ZYDUSLIFE",11,46,1,170.6,61.2,0.18,1153.1,55.4,-0.08,4186.5,47.8,5.98,0.87],["KARURVYSYA",9,5,1,170.2,39.8,2.28,691.1,45.0,8.25,3626.0,35.8,14.36,1.63],["IIFLCAPS",9,7,0,168.7,55.0,-0.58,934.2,71.2,0.79,1651.7,73.2,1.67,1.1],["NAM-INDIA",9,7,1,167.0,55.2,-1.49,842.7,51.5,0.81,2732.5,48.5,1.94,1.24],["VAML",14,39,0,166.8,54.4,1.43,799.5,58.4,1.62,4106.3,56.9,4.82,1.32],["M&MFIN",9,23,0,166.0,61.3,-0.45,732.0,57.8,0.19,2476.5,49.7,-10.61,1.47],["LLOYDSME",14,38,0,164.3,59.5,-2.1,341.8,57.0,-3.44,1339.6,52.1,-5.18,4.63],["POLYCAB",1,34,1,162.9,46.4,0.65,1724.6,47.1,1.36,5818.9,48.2,-4.55,0.52],["PIDILITIND",2,9,1,162.1,48.0,1.32,748.2,62.2,-0.5,2642.7,52.9,3.09,1.38],["SAMMAANCAP",9,23,0,158.6,33.3,-0.12,448.3,43.0,2.68,1942.4,44.8,3.5,2.74],["TATACONSUM",8,1,1,158.3,39.2,3.57,773.1,54.6,3.69,3842.4,49.9,13.12,1.29],["ACUTAAS",11,46,0,154.6,50.9,-2.27,1235.2,46.0,4.68,7261.0,34.6,24.89,0.72],["COCHINSHIP",1,33,1,154.3,34.3,-1.7,1910.1,32.3,-6.08,3282.0,34.4,-7.58,0.44],["RADICO",8,6,1,153.5,46.1,1.3,1000.4,52.0,3.09,4468.3,53.1,2.44,0.91],["OLAELEC",0,4,0,153.4,25.9,-2.66,1392.1,18.1,-3.88,5881.4,15.0,-5.81,0.62],["MFSL",9,35,1,151.9,46.3,1.88,1088.6,57.7,12.08,2990.3,56.9,11.17,0.81],["PINELABS",9,24,0,151.2,36.7,-3.83,1523.9,33.5,4.99,4984.7,30.3,1.17,0.55],["BOSCHLTD",0,3,1,150.7,44.1,-1.2,1222.0,39.0,-7.01,3123.5,39.1,8.43,0.7],["ADANIENSOL",16,47,1,146.2,44.9,0.98,1112.5,45.9,0.41,4238.8,44.4,6.5,0.76],["SYRMA",1,33,1,146.0,36.8,-3.26,1174.4,36.9,-3.96,5221.1,33.3,-14.02,0.71],["PAGEIND",20,52,1,142.6,36.6,0.45,1909.6,39.1,-11.42,2678.6,42.3,-14.1,0.4],["CGCL",9,23,0,142.1,13.4,-2.03,1382.4,15.3,-1.04,4514.6,18.5,-2.68,0.57],["GLAND",11,46,0,142.0,45.3,1.55,1385.4,34.9,7.65,3174.3,49.5,10.93,0.57],["SBILIFE",9,35,1,141.0,49.4,2.11,1434.7,59.4,5.34,4626.3,59.7,10.77,0.54],["ZEEL",13,20,0,140.9,28.6,-0.68,1619.1,30.5,6.29,3486.3,30.3,-2.91,0.48],["TRENT",6,49,1,140.8,53.0,1.22,1498.4,50.7,4.87,6188.8,44.7,7.83,0.52],["AUBANK",9,5,1,140.7,51.7,0.45,1274.1,56.9,3.23,5040.2,54.6,-2.82,0.62],["GMRAIRPORT",18,53,1,140.1,58.7,2.83,801.8,60.4,2.52,2482.3,56.5,12.84,1.06],["DATAPATTNS",1,0,1,139.7,30.1,-1.83,3356.7,15.1,5.81,5992.5,19.7,1.26,0.22],["SGMART",14,37,0,138.8,30.0,4.46,346.2,49.3,9.5,1691.9,39.5,28.01,3.35],["UPL",2,22,1,136.0,49.9,0.72,922.9,48.8,7.02,2681.3,45.0,4.02,0.86],["ENRIN",1,18,1,135.9,58.0,-0.92,1387.8,40.5,8.32,3481.0,43.7,-2.08,0.54],["GAIL",15,26,1,135.5,65.3,-0.53,1088.4,65.6,0.54,3445.4,58.7,12.0,0.71],["DRREDDY",11,46,1,134.7,53.2,-0.15,1147.9,52.7,0.87,5787.2,49.5,13.31,0.66],["SOLARINDS",2,9,1,134.7,45.0,-2.68,1324.2,35.1,1.62,5955.8,34.9,-6.69,0.57],["BANDHANBNK",9,5,1,134.4,44.7,0.01,1179.0,37.4,6.89,3431.6,33.4,2.56,0.64],["VBL",8,6,1,133.5,51.8,0.97,1084.2,56.3,0.85,4770.0,53.0,-1.28,0.7],["INDUSINDBK",9,5,1,132.3,48.6,0.02,2300.1,51.1,0.34,5347.6,51.2,5.61,0.31],["WIPRO",12,32,1,130.8,49.0,-0.54,1135.7,54.4,-2.45,7845.2,47.6,13.23,0.65],["INDUSTOWER",19,50,1,125.6,48.2,0.05,835.6,53.6,3.39,3928.0,58.8,5.15,0.88],["VIKRAMSOLR",1,18,0,125.4,30.9,-2.73,339.6,38.6,0.18,709.5,40.8,-4.65,2.93],["BAJAJFINSV",9,23,1,125.2,61.6,-0.9,793.7,44.4,0.72,3984.0,51.5,7.35,0.94],["GODREJIND",7,15,0,124.6,16.7,-2.34,1401.8,8.4,11.39,1656.5,12.5,8.67,0.49],["HINDPETRO",15,45,1,123.6,52.9,1.43,1557.3,56.9,1.82,4463.3,53.1,16.89,0.43],["NEULANDLAB",11,46,0,122.4,40.9,2.67,891.2,48.1,9.39,2443.4,49.2,7.13,0.8],["VIJAYA",11,28,0,122.1,17.6,5.49,220.5,28.3,3.46,519.0,44.4,6.08,6.21],["RVNL",3,12,1,121.9,27.3,-2.56,1859.2,22.8,0.35,3111.9,25.1,-1.28,0.35],["RRKABEL",1,34,0,120.6,42.5,-5.02,956.2,38.6,-6.47,2768.7,40.3,-29.29,0.72],["NYKAA",6,49,1,120.3,37.9,-1.19,1012.3,50.9,3.01,4075.0,50.6,7.24,0.67],["TATACOMM",19,50,0,119.9,35.3,4.38,418.5,52.5,7.98,2169.6,34.5,11.55,2.01],["JAMNAAUTO",0,3,0,119.3,24.4,-3.26,317.1,34.7,6.49,600.9,40.7,-3.68,3.02],["KTKBANK",9,5,0,119.0,52.4,0.4,697.3,51.4,12.28,1682.0,49.7,7.13,1.03],["IDFCFIRSTB",9,5,1,117.5,44.2,2.21,983.2,48.0,4.5,3002.4,49.6,3.25,0.68],["HDFCAMC",9,7,1,117.4,55.5,-0.49,1249.4,58.1,0.38,4819.6,56.4,15.37,0.52],["BRITANNIA",8,25,1,117.2,48.6,0.07,749.0,45.8,-4.54,2698.0,51.1,-3.53,0.93],["GESHIP",18,54,0,117.1,51.1,0.98,913.9,48.5,4.99,2731.7,50.8,-0.66,0.74],["WELCORP",1,34,0,116.4,41.4,-0.88,1495.9,45.6,-7.33,6112.6,39.5,-16.06,0.42],["TORNTPHARM",11,46,1,115.6,59.7,0.45,893.0,60.5,-0.4,3206.1,60.5,2.43,0.74],["DLF",17,48,1,115.5,49.5,-0.53,1420.8,50.8,1.28,4319.3,48.2,13.17,0.44],["CHENNPETRO",15,45,0,114.7,28.9,-0.29,1102.4,28.4,0.39,6555.1,23.3,-7.9,0.58],["HAVELLS",5,14,1,114.1,49.4,0.95,971.6,51.3,9.73,2384.5,44.9,4.65,0.67],["MANKIND",11,46,1,113.3,41.2,-0.51,1054.1,42.7,4.31,4213.0,46.9,12.49,0.6],["WOCKPHARMA",11,46,0,113.2,36.3,-1.12,665.9,34.7,0.74,2509.4,37.5,0.93,1.02],["UJJIVANSFB",9,5,1,112.3,48.1,-0.91,449.9,41.1,2.81,2394.8,41.9,-7.81,1.66],["ASTERDM",11,28,0,111.0,40.5,3.81,580.0,50.7,4.23,1453.0,57.7,11.08,1.18],["OFSS",12,32,1,109.5,42.6,0.51,740.1,44.7,-1.84,3886.7,39.2,-4.39,0.87],["NATIONALUM",14,39,1,109.1,41.2,-3.35,1154.9,41.6,-3.64,3703.8,44.2,-1.3,0.52],["UNOMINDA",0,3,1,109.0,43.6,-2.88,1328.1,50.6,0.97,3175.1,46.0,22.1,0.45],["MPHASIS",12,32,1,108.3,50.8,-0.9,1883.6,39.6,-3.07,4528.8,47.4,-0.1,0.31],["IOC",15,45,1,108.2,58.0,-0.01,1305.2,56.1,-0.33,3793.6,55.4,12.7,0.45],["MAHABANK",9,5,1,108.2,43.0,0.33,1115.3,41.0,8.11,3072.5,41.2,10.71,0.54],["SKYGOLD",5,14,0,107.4,38.5,-5.14,718.7,36.6,2.17,4218.3,37.2,0.2,0.88],["FORCEMOT",0,4,1,106.9,33.4,-1.08,1233.5,32.0,5.48,3348.9,32.2,12.27,0.47],["LODHA",17,48,1,106.6,48.1,-2.23,930.9,46.6,1.45,3331.6,48.8,12.57,0.65],["GRANULES",11,46,0,105.6,39.8,-1.75,1520.0,37.9,0.57,2600.8,42.1,-1.25,0.37],["PHOENIXLTD",17,48,1,103.8,59.8,-2.35,630.9,53.5,3.57,1941.5,53.0,16.67,0.98],["CPPLUS",1,33,0,103.1,50.2,-4.45,937.2,41.2,-4.97,2685.6,48.6,-10.74,0.62],["IFCI",9,23,0,103.0,17.9,-0.23,551.6,20.8,1.17,2207.7,22.2,-10.52,1.15],["MOTILALOFS",9,7,1,102.7,33.2,-0.25,1486.6,33.5,11.14,3258.7,32.9,17.08,0.37],["SAREGAMA",13,20,0,102.5,38.4,2.53,351.9,34.7,6.0,2773.5,17.2,31.22,2.06],["INDIANB",9,5,1,101.1,46.8,0.01,1080.7,47.2,4.57,3365.6,46.7,9.83,0.52],["PIIND",2,22,1,99.1,39.8,-2.03,1189.0,37.3,-5.08,4135.2,38.4,-24.28,0.45],["BALUFORGE",1,34,0,97.4,32.8,-5.43,381.9,38.9,1.07,853.4,35.8,6.98,1.71],["MTARTECH",1,18,0,97.4,49.2,-2.44,888.2,56.5,3.03,3456.9,55.3,-16.24,0.62],["AZAD",1,18,0,97.1,46.8,-2.35,807.2,43.1,-7.15,2877.9,37.8,-16.47,0.68],["SENCO",5,14,0,96.8,40.6,-8.13,264.7,39.8,-2.14,963.2,33.5,-5.87,2.88],["SANSERA",0,3,0,96.0,56.3,1.17,907.6,54.8,7.49,2107.4,52.3,13.45,0.59],["SIEMENS",1,18,1,94.5,31.1,-2.16,880.5,27.8,4.34,2002.0,32.6,-4.89,0.6],["BPCL",15,45,1,93.5,53.3,1.09,1246.8,59.6,-3.72,3819.0,55.6,5.4,0.41],["ANURAS",2,9,0,93.2,39.3,1.25,655.1,46.8,14.33,1320.3,56.1,10.94,0.83],["GLENMARK",11,46,1,93.2,37.3,-0.27,2401.4,32.6,6.09,4745.9,40.5,17.23,0.2],["PTCIL",1,34,0,91.5,35.8,-2.11,310.4,39.9,-1.95,1074.8,39.7,-4.5,2.09],["VEDPOWER",16,47,0,91.3,37.3,0.52,396.6,38.2,-3.7,3239.2,22.4,2.84,1.5],["AXISCADES",1,0,0,90.5,40.0,-3.22,228.4,45.1,-1.86,586.4,46.6,-11.37,3.28],["VOLTAS",5,14,1,89.8,36.4,1.72,880.9,30.9,3.34,2398.5,37.3,10.85,0.57],["IRFC",9,23,1,88.9,28.7,-1.43,1283.0,24.5,2.47,2379.0,28.0,2.96,0.37],["TATACHEM",2,9,0,88.4,21.2,1.02,272.3,33.1,-0.6,1773.2,20.9,-2.77,2.4],["NAUKRI",6,49,1,88.3,54.5,-1.49,846.8,58.6,-3.91,3475.4,53.6,-4.11,0.58],["GODREJCP",8,44,1,88.0,33.0,2.52,470.9,48.1,3.47,2574.2,51.1,2.46,1.15],["RECLTD",9,23,1,87.7,49.2,-1.36,804.2,49.5,0.68,3060.4,49.2,-4.51,0.61],["BDL",1,0,1,87.5,26.0,0.29,1384.2,27.4,-3.91,2876.0,29.8,-8.5,0.34],["MAZDOCK",1,33,1,86.4,29.9,-0.9,655.7,27.9,1.85,3994.5,25.5,-11.83,0.76],["LUPIN",11,46,1,85.6,53.1,-0.18,710.7,54.9,-0.57,2971.0,54.3,1.2,0.69],["SYNGENE",11,28,0,85.2,79.0,-0.7,295.4,60.5,6.54,2202.1,27.9,12.98,2.03],["CUB",9,5,1,84.9,52.7,0.34,431.1,41.4,6.68,1579.6,39.5,2.29,1.23],["AARTIPHARM",11,46,0,84.7,39.3,-1.12,442.0,38.4,6.3,1333.6,37.3,13.73,1.19],["JINDALSTEL",14,21,1,84.5,40.7,-1.62,662.6,46.9,-0.95,2714.7,50.8,10.67,0.73],["AVALON",1,18,0,83.8,42.4,-7.76,549.7,41.3,-10.47,1589.7,42.2,-17.63,0.9],["KIMS",11,28,0,83.1,49.8,4.62,213.7,63.3,4.42,629.2,61.6,10.16,3.18],["EMMVEE",1,18,0,83.0,60.5,-0.81,344.6,47.0,9.05,1531.2,41.5,-8.2,1.59],["NMDC",14,38,1,82.6,50.9,-1.26,917.5,51.3,-2.12,2530.4,53.7,-3.04,0.49],["LGEINDIA",5,14,0,82.5,60.0,-1.29,699.1,56.3,-3.13,1848.6,50.2,-1.04,0.67],["GOKEX",20,52,0,81.8,28.4,5.57,289.1,36.9,-3.11,657.0,40.9,2.15,1.97],["MSTCLTD",18,11,0,81.7,27.7,-3.43,668.2,23.2,27.72,902.5,29.1,12.27,0.7],["LEMONTREE",6,36,0,81.5,59.9,1.82,513.8,41.0,5.66,1145.1,46.6,11.41,0.94],["PVRINOX",13,20,0,81.0,66.8,-0.11,727.1,56.3,3.67,2869.0,48.9,18.71,0.63],["LTF",9,23,1,80.2,40.3,0.56,593.0,41.1,0.15,3021.8,41.5,7.81,0.78],["GODREJPROP",17,48,1,79.4,50.0,-0.71,883.6,51.0,1.47,2734.0,48.1,17.12,0.49],["DIACABS",1,18,0,78.7,58.8,-2.66,271.5,54.4,-5.24,573.5,54.6,5.17,2.04],["FIEMIND",0,3,0,78.3,29.1,1.4,333.0,23.4,15.67,544.3,34.3,19.99,1.54],["MANORAMA",8,25,0,77.6,50.4,-5.3,285.1,46.2,-1.34,634.0,48.3,-5.72,1.87],["FIRSTCRY",6,49,0,76.5,30.9,-1.13,197.8,36.8,-3.02,418.0,38.5,-12.69,3.15],["GPIL",1,34,0,76.4,40.7,1.5,209.8,46.3,7.89,538.6,49.1,6.87,2.87],["BBOX",12,31,0,76.3,22.3,0.03,889.2,17.2,5.15,1789.4,23.1,-3.72,0.47],["LTM",12,32,1,76.1,35.8,-1.33,720.6,37.2,-4.4,4028.4,36.4,-0.62,0.59],["KWIL",8,25,0,75.6,33.8,2.02,409.9,34.1,9.93,916.5,37.5,15.65,1.13],["RKFORGE",0,3,0,75.5,52.1,0.91,637.2,50.6,9.27,1965.3,43.8,13.65,0.67],["NHPC",16,47,1,75.2,49.0,-1.03,696.7,49.9,-6.89,2413.1,50.0,1.8,0.61],["REDINGTON",18,11,0,74.9,51.4,-2.62,906.6,43.6,-4.45,3710.2,41.2,-15.2,0.45],["PGEL",5,14,1,73.7,20.4,-6.07,409.2,25.1,-3.05,1973.0,24.1,1.8,1.1],["AMBUJACEM",4,8,1,73.3,44.5,0.14,686.3,48.3,-1.55,3489.5,45.1,9.46,0.6],["MRPL",15,45,0,72.0,44.4,-2.1,590.0,32.8,0.69,6571.9,18.8,-5.58,0.7],["CAMS",9,7,1,70.0,49.3,-0.38,1108.3,54.9,1.11,2662.2,52.1,4.22,0.34],["HONASA",8,44,0,70.0,46.9,-0.14,850.6,30.4,4.05,1283.5,36.8,9.79,0.45],["ASTRAMICRO",1,0,0,69.3,50.4,-0.37,835.0,32.5,8.93,1470.5,41.0,1.02,0.45],["E2E",12,31,0,69.3,44.5,-5.0,564.3,47.2,3.81,921.6,47.6,7.17,0.7],["OIL",15,40,1,69.0,42.3,-0.02,686.2,47.4,0.38,1730.6,45.7,-1.42,0.56],["EDELWEISS",9,23,0,68.8,35.7,-3.24,449.2,36.4,4.5,1158.0,44.7,-1.44,0.91],["KPRMILL",20,52,0,68.7,33.0,4.54,227.2,50.5,3.74,771.9,39.7,8.01,2.17],["APTUS",9,23,0,68.3,44.1,0.54,891.1,55.8,-2.22,1770.9,56.7,-20.54,0.41],["IREDA",9,23,1,68.1,30.3,-1.99,1051.6,23.0,5.27,1835.2,26.7,6.9,0.35],["RBLBANK",9,5,1,67.8,49.7,-1.0,835.6,47.5,2.55,3237.0,46.3,-1.06,0.44],["KEI",1,34,1,66.7,31.2,-0.5,860.0,39.0,-1.01,4948.0,40.4,-13.51,0.42],["BIOCON",11,46,1,66.5,48.5,-0.51,653.5,49.2,0.06,2434.4,44.2,3.31,0.57],["CROMPTON",5,14,1,66.1,43.9,0.77,724.0,43.2,3.13,2375.3,40.0,-1.39,0.5],["PETRONET",15,26,1,66.1,67.2,0.6,877.0,71.8,2.84,2136.9,62.9,11.28,0.41],["ABDL",8,6,0,65.9,49.9,3.5,244.9,52.0,12.19,769.4,45.6,5.49,1.84],["KPITTECH",12,32,1,65.4,37.4,-2.84,408.7,29.7,-0.65,2448.0,29.5,2.39,0.95],["ENGINERSIN",3,12,0,65.0,40.3,-0.13,780.8,31.1,4.54,3106.1,25.9,7.66,0.45],["TITAGARH",1,33,0,63.7,28.0,-0.68,388.2,29.1,6.76,1375.2,32.0,-3.8,0.98],["ASAHIINDIA",0,3,0,63.4,33.3,4.94,178.1,42.7,14.13,488.5,39.4,25.22,2.76],["TIINDIA",0,3,1,62.9,55.7,-0.9,750.9,37.8,-2.76,2294.1,48.1,0.73,0.46],["FLUOROCHEM",2,9,0,62.7,47.9,2.38,328.4,49.2,2.43,1000.8,47.7,4.14,1.18],["FINCABLES",1,34,0,62.3,40.3,-1.19,1891.7,21.2,6.86,3058.7,29.5,-13.23,0.17],["AEROFLEX",1,34,0,62.0,41.0,-2.62,751.7,34.1,-8.55,5827.6,19.5,-13.12,0.45],["ANANTRAJ",17,48,0,61.9,50.3,-3.29,634.2,35.3,-0.69,2075.9,39.5,-17.08,0.54],["360ONE",9,7,1,61.8,60.4,0.19,548.0,59.7,3.34,2222.0,55.1,10.91,0.64],["HSCL",2,9,0,61.8,51.5,-2.15,338.7,43.7,-3.68,3013.4,35.8,-17.52,1.12],["PRESTIGE",17,48,1,61.6,47.7,-0.68,640.7,46.0,-0.26,1438.3,47.3,12.02,0.53],["RHIM",1,34,0,61.1,41.5,-9.57,114.4,51.0,-8.43,261.4,57.1,-11.11,5.72],["TATAELXSI",12,32,1,60.7,40.6,-2.22,438.4,29.4,-4.34,2806.5,30.2,3.5,0.8],["GRAPHITE",1,34,0,60.4,49.0,-0.25,357.7,47.1,7.84,1306.8,39.1,-0.93,1.02],["THERMAX",1,18,0,60.0,52.2,-0.63,1352.0,46.0,-16.9,2089.4,50.2,-16.74,0.23],["JUBLFOOD",6,36,1,59.6,56.8,-1.53,777.5,42.1,-5.58,1984.1,48.3,1.26,0.42],["IEX",9,7,1,59.3,50.8,-0.72,305.5,46.6,2.98,951.1,45.3,6.98,1.2],["GODFRYPHLP",8,10,1,59.0,27.2,0.28,509.8,26.6,1.0,1280.2,29.5,-2.58,0.65],["SHILPAMED",11,46,0,59.0,47.2,-5.36,490.6,46.0,1.8,1813.3,42.5,-2.47,0.68],["GENUSPOWER",1,18,0,58.8,39.9,-6.06,154.9,44.8,-3.49,541.0,45.1,-5.18,3.06],["NAZARA",13,20,0,58.8,50.9,1.18,273.1,53.5,3.07,1233.5,50.6,6.22,1.37],["VMM",6,49,1,58.0,50.0,-1.53,305.4,40.6,1.06,1943.1,44.0,-1.15,1.17],["GRSE",1,0,0,57.0,37.1,-2.49,833.5,27.5,-0.32,3727.4,22.6,-0.5,0.37],["BHARTIHEXA",19,50,0,56.5,43.1,2.67,214.7,49.6,0.67,644.9,50.8,8.89,1.79],["ITCHOTELS",6,36,0,56.3,53.5,0.32,373.2,57.4,-1.34,1724.2,44.2,11.02,0.89],["QPOWER",1,18,0,56.3,40.9,3.02,272.9,45.5,5.21,1065.6,45.0,0.98,1.3],["HBLENGINE",1,34,0,55.9,47.5,-2.39,589.3,33.9,-8.74,5649.0,19.6,8.52,0.52],["MRF",0,3,0,55.9,44.7,0.1,445.9,40.2,1.72,1084.4,42.8,4.67,0.72],["ABCAPITAL",9,23,1,55.6,42.6,0.12,793.2,42.6,3.13,2649.3,44.8,7.81,0.38],["HAPPYFORGE",1,34,0,55.6,57.8,-3.09,381.5,46.9,0.67,680.0,50.2,-1.17,0.85],["SRF",2,9,1,55.5,43.4,0.08,390.7,51.2,-0.32,1845.8,45.5,-0.91,0.83],["VOGL",15,40,0,55.3,56.8,-4.73,197.7,48.5,-6.49,1675.0,28.1,-10.14,1.94],["DMART",6,49,1,55.1,50.6,0.53,490.3,53.4,1.1,3719.2,55.3,1.25,0.63],["AJANTPHARM",11,46,0,54.6,53.4,2.33,317.7,60.3,2.39,1275.7,50.4,1.87,1.04],["ZENTEC",1,0,0,52.7,38.3,-0.65,267.8,39.5,0.45,1798.9,23.8,5.03,1.22],["KPIGREEN",16,47,0,52.5,39.6,-7.18,2031.0,10.3,1.59,2318.9,15.2,-8.41,0.13],["HYUNDAI",0,4,1,52.3,33.5,0.39,800.0,46.9,-1.74,3122.4,43.6,6.02,0.35],["UNITDSPR",8,6,1,52.0,54.9,2.06,359.9,51.8,3.69,2265.3,52.8,4.66,0.84],["INDGN",11,28,0,51.5,71.7,-0.57,375.2,57.0,8.0,878.5,58.5,10.97,0.79],["SOUTHBANK",9,5,0,51.3,45.7,-0.02,573.6,44.2,9.82,2679.5,39.7,24.6,0.49],["WELENT",3,12,0,50.9,63.7,-1.88,246.7,42.1,-4.15,476.2,44.4,-8.05,1.3],["BLUESTONE",5,14,0,50.8,38.9,-3.08,278.9,37.1,-1.94,1006.4,30.7,-8.45,1.11],["TENNIND",0,3,0,50.6,70.0,-3.38,378.7,55.9,-7.49,851.0,57.1,-7.98,0.77],["SAGILITY",12,31,1,50.5,60.5,-1.07,607.7,56.8,-0.91,5851.1,62.8,-4.72,0.45],["SUPREMEIND",1,34,1,50.5,66.4,-1.25,487.2,50.4,-0.75,1595.4,47.4,-9.45,0.58],["JSWENERGY",16,47,1,50.3,43.3,-0.25,414.1,45.5,-1.93,2586.7,44.7,4.68,0.69],["ONESOURCE",11,46,0,50.3,48.9,0.16,300.3,46.2,1.95,2830.7,31.9,11.81,1.01],["URBANCO",6,49,0,49.8,50.2,1.71,348.2,44.3,8.31,1792.1,36.0,6.13,0.83],["SHREEJISPG",18,54,0,49.0,33.8,0.45,274.3,35.9,5.91,1869.2,41.1,10.7,1.09],["BLUEJET",11,46,0,48.6,58.5,-4.89,289.9,55.8,-11.0,1109.5,30.8,-1.82,1.01],["JSWINFRA",18,53,0,48.5,52.0,-1.12,272.8,53.2,-3.06,1345.1,56.2,-1.78,1.08],["POONAWALLA",9,23,0,48.5,45.5,1.18,405.9,49.8,3.27,2986.0,35.4,12.18,0.68],["TIPSMUSIC",13,20,0,48.5,42.2,-1.14,228.9,44.3,5.72,1490.6,31.1,12.38,1.35],["MBAPL",2,22,0,48.1,42.7,-1.04,132.2,47.3,0.02,443.3,47.7,15.07,2.86],["AEGISLOG",15,26,0,47.8,50.9,0.3,757.9,40.3,3.57,4111.5,25.1,-17.53,0.34],["KIRLOSENG",1,34,0,47.7,46.8,-1.16,759.5,38.2,5.04,2254.5,44.9,-22.14,0.34],["DELHIVERY",18,54,1,46.8,53.3,0.95,537.4,54.7,2.42,2694.3,42.8,7.65,0.48],["CARBORUNIV",1,34,0,46.7,88.3,-0.25,124.6,66.5,-2.3,592.0,44.5,-9.51,3.0],["FRACTAL",12,32,0,46.6,57.8,-3.33,333.5,36.4,-0.78,3609.5,12.2,11.38,0.81],["GABRIEL",0,3,0,46.6,37.2,-3.9,1583.5,15.5,6.13,2344.9,17.6,5.06,0.15],["TANLA",12,32,0,46.5,47.0,-4.33,745.6,31.5,6.93,2124.1,31.0,23.43,0.33],["EQUITASBNK",9,5,0,46.4,57.5,-0.44,402.5,51.5,4.25,2506.6,38.2,-17.79,0.65],["JINDALSAW",1,34,0,45.9,58.1,-0.3,172.1,48.5,0.61,989.2,42.1,-12.27,1.82],["KFINTECH",9,7,1,45.5,42.0,-1.33,402.8,44.7,1.28,2016.0,41.0,6.69,0.64],["LLOYDSENGG",1,33,0,45.2,49.7,-3.46,365.6,39.9,1.02,1695.8,36.3,-8.49,0.71],["NH",11,28,0,44.9,58.0,1.88,145.5,56.8,-1.05,651.0,48.8,12.19,2.23],["ICICILIFE",9,35,1,44.2,44.5,1.22,688.7,53.9,7.82,1263.4,54.1,6.98,0.34],["GRWRHITECH",1,34,0,44.1,43.0,1.66,267.8,52.1,0.22,1292.3,37.5,6.16,0.99],["ICICIGI",9,35,1,43.8,49.1,1.08,427.5,55.3,5.52,2289.2,53.9,-0.21,0.57],["NBCC",3,12,1,43.4,32.2,-0.99,505.5,32.2,-2.63,1431.3,29.8,2.64,0.47],["BSOFT",12,32,0,43.2,42.3,-3.1,371.3,36.7,-4.75,3800.3,17.9,5.31,0.66],["LALPATHLAB",11,28,0,42.9,59.2,0.39,410.8,56.7,1.72,1256.0,58.0,3.24,0.58],["RAIN",2,9,0,42.7,40.2,-0.3,547.8,45.3,-13.95,1728.8,47.3,-31.65,0.42],["CASTROLIND",15,45,0,42.3,78.0,0.01,417.6,72.8,-2.1,1576.7,64.6,-3.46,0.56],["KMEW",18,19,0,42.3,43.3,-1.73,541.4,25.0,-77.46,1083.5,34.3,-78.45,0.42],["OBEROIRLTY",17,48,1,42.2,43.2,-1.34,591.1,49.1,1.86,1404.6,51.7,3.96,0.38],["JSL",14,21,0,42.1,58.0,0.86,202.8,54.4,4.79,841.7,57.0,0.65,1.31],["SWSOLAR",3,12,0,41.9,17.7,2.3,238.8,18.9,4.59,535.9,31.4,-7.68,1.06],["SCI",18,54,0,41.2,40.6,-2.06,357.5,42.2,0.59,1431.0,37.9,-8.3,0.65],["PNBHOUSING",9,23,1,41.0,47.1,1.66,358.7,47.9,3.26,1801.8,45.6,-5.34,0.64],["SUNTV",13,20,0,41.0,28.9,1.78,333.8,22.4,10.24,1070.3,26.0,0.78,0.7],["PIRAMALFIN",9,23,0,40.9,60.7,-0.68,431.0,67.6,-0.7,1625.0,58.2,7.87,0.52],["NLCINDIA",16,47,0,40.6,39.4,-0.81,207.1,46.4,-2.27,974.5,40.9,-8.41,1.22],["LOTUSDEV",17,48,0,40.5,79.7,1.68,144.3,66.3,-1.04,315.5,59.4,-6.56,1.95],["ABREL",17,48,0,40.3,54.0,1.09,547.4,23.8,11.56,870.0,29.4,12.61,0.4],["AEQUS",1,0,0,40.3,45.4,-2.49,398.6,39.2,6.7,2328.4,36.0,-9.97,0.56],["ICICIAMC",9,7,0,40.0,56.8,-0.51,429.1,59.7,1.54,1976.3,59.7,3.77,0.51],["JYOTICNC",1,33,0,39.8,45.9,-0.07,351.7,48.7,4.91,1958.8,34.2,5.73,0.64],["SHADOWFAX",18,54,0,39.8,53.7,2.04,486.8,47.9,-0.34,2360.2,46.7,-2.67,0.44],["MEDPLUS",6,49,0,39.6,59.0,-0.1,94.0,52.4,2.99,220.7,61.6,0.87,3.64],["APOLLOTYRE",0,3,0,39.4,48.6,1.05,176.1,44.2,1.52,732.2,37.8,6.31,1.44],["GICRE",9,35,0,39.4,50.0,1.85,164.1,59.3,1.55,486.1,57.0,7.54,1.58],["IPCALAB",11,46,0,39.4,57.6,-0.98,292.9,57.4,-4.31,1148.8,53.6,-2.41,0.78],["EXIDEIND",0,3,0,39.3,44.5,-2.01,586.6,39.8,0.83,2183.9,39.8,-4.58,0.36],["NUVAMA",9,7,0,38.8,45.2,0.68,457.1,41.4,-0.69,1177.9,46.4,6.5,0.46],["WELSPUNLIV",20,52,0,38.8,36.3,-1.6,542.5,36.0,-2.84,5148.0,16.0,7.21,0.38],["PARAS",1,0,0,38.2,31.7,-1.35,352.9,33.3,0.9,2110.0,28.2,-0.48,0.61],["COLPAL",8,44,1,38.0,45.8,-0.6,263.0,47.9,0.94,1750.5,46.0,-6.71,0.85],["JPPOWER",16,47,0,37.7,36.9,-1.85,261.9,33.2,-0.65,1548.2,31.2,-10.5,0.84],["HOMEFIRST",9,23,0,37.6,81.8,-2.38,108.3,76.7,-1.83,476.8,66.2,-1.91,2.66],["INTELLECT",12,32,0,37.5,43.1,2.22,216.5,52.0,0.36,928.3,39.6,-16.55,1.05],["ALKEM",11,46,1,37.4,32.6,0.43,979.5,31.4,-1.04,1764.4,41.9,-1.25,0.2],["TIMETECHNO",1,34,0,37.3,16.8,0.26,517.6,29.3,9.24,986.7,27.6,6.66,0.39],["KEC",3,12,0,37.2,47.4,-2.73,282.5,42.1,-1.56,1931.8,31.2,-9.91,0.76],["IGL",15,26,0,37.1,33.7,3.56,85.3,43.1,4.72,469.9,41.6,1.59,3.84],["MARKSANS",11,46,0,36.9,49.5,-2.92,262.6,46.2,-1.45,949.0,41.3,-1.58,0.82],["HEXT",12,32,0,36.1,76.3,-2.69,105.3,62.7,-4.54,738.6,43.5,-15.79,2.61],["CYIENT",12,31,0,35.5,41.2,-0.15,266.4,53.9,-2.28,3730.8,20.5,-7.71,0.77],["ZAGGLE",12,31,0,35.3,37.4,-7.14,102.3,42.3,-4.03,471.3,28.2,-6.0,2.64],["AETHER",2,9,0,35.1,34.5,-2.68,160.8,45.4,5.15,1359.9,38.4,-3.0,1.4],["IRCTC",6,36,0,35.0,47.9,-1.32,581.2,46.4,-1.32,1107.5,48.6,-5.33,0.32],["TARIL",1,18,0,34.3,53.3,-1.92,248.9,44.3,-2.17,1932.9,30.5,-11.66,0.8],["SBICARD",9,23,1,33.2,24.8,-0.92,348.1,43.4,-2.05,1405.4,41.6,0.88,0.53],["PWL",6,41,0,33.1,32.1,-1.62,431.4,27.4,-2.08,1807.6,26.4,-8.13,0.42],["TEJASNET",19,51,0,32.9,44.5,-3.53,227.2,32.2,-4.15,953.2,28.4,-12.48,0.85],["TEGA",1,33,0,32.2,54.4,-4.21,270.6,46.1,-7.18,992.2,43.4,-18.47,0.68],["CESC",16,47,0,32.0,45.8,-1.11,169.9,50.9,-2.45,561.7,50.9,-8.5,1.16],["J&KBANK",9,5,0,31.9,40.2,0.04,238.8,43.9,10.63,1059.8,34.4,-1.03,0.77],["ANANDRATHI",9,7,1,31.4,59.0,0.26,252.1,55.0,0.73,1656.0,53.1,12.76,0.71],["ITI",19,51,0,31.3,16.0,-4.76,680.7,5.4,2.01,1906.6,7.6,4.62,0.24],["ASTRAL",1,34,1,31.2,39.9,0.24,989.3,37.6,-9.44,1766.4,42.5,-12.9,0.16],["VOLTAMP",1,18,0,30.9,61.5,-3.01,111.8,59.7,-3.88,532.4,40.0,-11.38,1.9],["CENTUM",1,0,0,30.4,34.1,-3.23,180.9,43.7,5.63,541.0,41.7,2.85,1.01],["BLUESTARCO",5,14,1,30.3,28.5,2.32,374.7,41.6,3.31,1397.7,36.4,0.62,0.44],["KIRLPNU",1,34,0,30.0,67.4,-3.19,126.3,52.0,11.91,546.5,48.6,-2.25,1.56],["IGIL",18,11,0,29.9,47.8,-1.18,376.0,49.8,6.57,2281.5,36.7,37.29,0.43],["JKCEMENT",4,8,0,29.8,47.6,1.89,172.4,58.1,0.05,539.8,58.9,7.29,1.04],["TEXRAIL",1,33,0,29.6,46.1,-0.34,182.4,40.3,6.97,521.7,39.7,-5.16,0.97],["JAINREC",14,17,0,29.4,37.2,2.51,92.1,39.4,3.3,385.4,31.8,0.8,2.35],["GREAVESCOT",1,34,0,28.8,37.4,0.95,255.7,32.9,10.79,1110.3,22.2,9.25,0.63],["RPOWER",16,47,0,28.8,30.7,-2.59,253.9,27.6,-3.37,1324.9,24.9,-8.88,0.64],["THANGAMAYL",5,14,0,28.8,52.7,-3.29,196.2,48.2,-6.42,715.2,42.5,-16.34,0.86],["BALKRISIND",0,3,0,28.5,43.6,0.74,220.5,58.7,-4.73,1228.3,58.9,14.38,0.74],["DALBHARAT",4,8,0,28.5,41.6,1.54,100.9,54.9,3.31,796.0,54.0,-6.52,1.97],["KPIL",3,12,0,28.4,59.0,-0.27,101.2,58.3,-1.86,343.2,57.8,-3.88,1.95],["TATATECH",12,31,0,28.4,42.1,-0.63,185.8,45.0,-1.14,1310.8,33.0,-10.86,0.9],["HUDCO",9,23,0,28.3,44.5,-2.82,530.0,42.6,3.07,1161.3,43.1,-0.71,0.28],["ACE",1,2,0,28.1,40.0,-0.31,359.3,34.2,4.31,839.5,41.0,-1.73,0.42],["AIAENG",1,34,0,27.9,54.1,0.61,255.2,62.0,0.1,838.6,55.0,-14.1,0.62],["CARTRADE",6,49,0,27.9,28.7,-1.94,432.1,34.2,1.61,3988.9,32.0,-16.11,0.34],["COROMANDEL",2,22,1,27.8,47.9,0.69,463.9,34.8,3.61,909.9,46.0,12.68,0.32],["THYROCARE",11,28,0,27.8,47.1,2.29,137.6,52.5,4.06,717.6,46.1,3.21,1.27],["LINDEINDIA",2,9,0,27.5,56.4,0.89,310.5,31.5,9.57,604.2,34.9,15.05,0.49],["JUBLPHARMA",11,46,0,27.4,40.1,-0.4,65.2,42.3,1.39,210.9,45.9,2.27,3.62],["RAINBOW",11,28,0,27.4,58.8,0.42,95.8,54.0,1.17,321.7,54.7,2.41,2.0],["UNIMECH",1,0,0,27.3,41.6,-3.4,290.6,44.5,3.6,885.0,39.1,3.99,0.52],["SCHAEFFLER",0,3,0,27.2,60.3,0.51,141.1,62.2,1.2,556.5,63.4,-1.37,1.19],["SHREECEM",4,8,1,26.7,32.5,0.87,258.2,48.8,-0.1,1296.8,47.9,12.1,0.58],["LTTS",12,31,0,26.6,43.5,-0.5,242.8,41.7,0.01,5354.6,16.1,16.95,0.62],["DCBBANK",9,5,0,26.4,43.0,-1.36,231.6,49.8,15.74,552.2,50.0,9.01,0.64],["SKIPPER",1,18,0,26.4,50.3,-1.91,158.2,56.1,-5.0,660.7,43.0,-5.51,1.0],["ANTHEM",11,46,0,26.3,55.4,-0.59,347.9,42.7,1.96,871.6,48.2,9.87,0.41],["KRN",1,34,0,26.2,65.4,-4.71,277.8,56.6,-1.32,1599.7,51.5,-28.09,0.52],["FIVESTAR",9,23,0,26.0,59.5,-2.78,135.6,50.2,0.12,758.3,45.7,-16.0,1.19],["LUMAXTECH",0,3,0,26.0,45.0,1.32,420.1,36.3,2.37,1051.8,38.5,20.84,0.33],["BEML",1,2,0,25.8,33.4,-1.73,1260.4,14.7,3.57,2008.8,21.3,3.43,0.1],["AWL",8,1,0,25.5,51.3,0.74,165.2,52.3,-1.54,875.4,46.5,-12.22,0.91],["CONCOR",18,54,1,25.3,43.4,-0.03,220.6,38.9,0.26,1037.2,41.0,-1.48,0.65],["BECTORFOOD",8,25,0,25.1,36.1,3.83,128.5,52.8,4.82,531.3,42.9,3.72,1.21],["DABUR",8,44,1,25.1,51.5,0.37,337.3,47.7,-0.81,1252.0,44.9,-1.67,0.4],["MIDHANI",1,0,0,25.1,30.2,-1.25,571.8,25.9,3.09,905.7,32.1,-7.85,0.23],["AVANTIFEED",8,25,0,25.0,35.4,-2.33,1391.9,9.2,0.45,1628.3,12.8,0.45,0.09],["GLAXO",11,46,0,25.0,70.8,-0.78,348.4,36.1,6.06,576.8,44.8,4.44,0.39],["OLECTRA",0,4,0,25.0,44.8,-1.11,366.5,35.5,-3.39,842.4,37.6,-5.21,0.37],["GMDCLTD",14,38,0,24.7,34.4,-2.28,316.5,29.6,1.65,2167.5,16.7,0.46,0.42],["EMCURE",11,46,0,24.6,52.7,-0.97,473.6,57.6,4.18,1250.0,47.2,25.32,0.27],["TRITURBINE",1,18,0,24.4,41.5,-5.29,321.6,42.5,-6.27,748.9,48.4,-7.5,0.41],["PNGJL",5,14,0,24.3,52.0,-4.78,192.4,46.7,-1.24,630.8,43.9,-0.89,0.72],["RATEGAIN",12,32,0,24.3,51.7,-0.76,352.2,52.9,-18.27,622.8,50.6,-22.5,0.37],["EBGNG",12,30,0,24.2,51.3,-4.04,559.9,40.3,-24.08,1894.9,31.6,-24.06,0.23],["HEGAM",1,34,0,24.2,36.7,-0.91,417.3,33.0,-6.8,1863.1,22.9,18.64,0.31],["ERIS",11,46,0,24.0,68.2,1.72,97.5,55.2,8.11,319.3,48.3,15.67,1.63],["TATACAP",9,23,0,24.0,57.8,-1.07,410.5,63.6,1.03,1815.4,60.0,10.88,0.31],["BLACKBUCK",18,54,0,23.9,51.8,-2.92,95.8,53.5,0.65,405.6,48.3,-9.05,1.66],["IOB",9,5,0,23.9,48.6,-1.42,153.4,40.5,1.37,337.4,37.2,-0.42,0.92],["AFFLE",12,31,0,23.3,56.0,-1.96,136.1,42.2,-1.89,1303.9,26.0,9.94,1.03],["AKUMS",11,46,0,23.1,31.2,-2.54,128.2,43.8,-3.01,483.2,39.9,-6.2,1.1],["ARVIND",20,52,0,22.9,41.4,1.71,111.6,48.3,3.81,797.0,35.1,-2.43,1.29],["IDBI",9,5,0,22.8,52.9,-0.4,188.7,46.1,-0.05,1707.2,35.4,-11.85,0.69],["JMFINANCIL",9,23,0,22.7,52.5,-0.09,162.1,48.7,5.21,524.7,48.4,-4.37,0.81],["CERA",5,14,0,22.6,59.7,-0.18,81.1,60.1,3.98,209.0,51.4,-1.19,1.94],["THELEELA",6,36,0,22.6,57.6,0.94,127.9,54.1,-2.49,1044.9,44.2,13.75,1.07],["BORORENEW",1,34,0,22.4,50.0,-3.74,111.1,50.7,-3.17,349.8,49.1,-8.17,1.26],["GRAVITA",14,38,0,22.4,46.2,0.1,120.6,51.0,0.3,570.6,48.4,0.35,1.14],["CENTRALBK",9,5,0,22.1,44.5,-0.34,174.0,47.1,4.93,437.5,44.4,2.98,0.73],["TECHNOE",3,12,0,22.1,39.6,-0.38,219.0,43.0,1.32,601.5,42.7,0.56,0.56],["KSB",1,34,0,21.8,40.2,2.75,82.3,49.4,3.42,255.8,54.7,-14.6,1.8],["PRIVISCL",2,9,0,21.8,63.9,-0.44,231.0,55.8,2.65,969.4,52.8,-1.29,0.52],["SURYAROSNI",1,34,0,21.6,35.9,1.93,86.6,45.4,-0.68,216.5,44.1,4.8,1.66],["RELIGARE",9,23,0,21.5,66.6,-3.62,150.4,57.4,-1.52,414.8,55.9,1.1,0.83],["SPARC",11,46,0,21.4,38.9,-4.86,820.0,11.3,-0.16,1027.8,16.6,2.1,0.13],["MGL",15,26,0,21.3,54.5,-3.06,161.9,57.6,1.55,479.6,52.6,8.44,0.76],["JWL",1,33,0,21.2,27.8,-1.66,210.7,25.6,1.91,1251.9,17.7,-2.81,0.56],["BALRAMCHIN",8,1,0,21.1,36.0,-0.75,184.2,33.9,-4.22,1563.7,24.2,-8.96,0.65],["TIMEX",5,14,0,21.1,41.2,3.22,201.9,50.9,7.43,747.1,43.9,4.65,0.58],["EMAMILTD",8,44,0,20.8,56.3,1.35,199.4,53.3,6.58,605.9,54.7,9.36,0.58],["ELGIEQUIP",1,34,0,20.7,52.6,1.56,250.9,33.0,8.61,441.9,41.0,3.46,0.45],["ARE&M",0,3,0,20.6,49.1,-1.73,203.1,38.3,0.32,857.9,34.2,-0.22,0.56],["BAJAJHLDNG",9,23,0,20.6,54.4,2.01,168.2,48.8,4.33,955.5,42.5,5.06,0.7],["CHOICEIN",9,23,0,20.6,30.6,-0.37,172.2,37.6,-3.23,912.7,38.7,-1.57,0.68],["GPPL",18,53,0,20.6,54.3,1.53,187.3,43.9,9.28,400.6,47.8,0.4,0.62],["SEDEMAC",0,3,0,20.6,40.2,-0.45,123.1,51.8,2.21,770.8,49.7,-2.81,1.01],["RUBICON",11,46,0,20.5,43.7,-0.27,232.1,46.8,-3.91,723.2,53.5,9.7,0.48],["CHAMBLFERT",2,22,0,20.4,59.1,-3.32,123.5,41.8,-4.31,391.6,45.5,-4.03,0.99],["DEEPAKNTR",2,9,0,20.3,46.8,0.03,147.3,50.3,3.3,1375.6,30.7,-3.07,0.8],["THOMASCOOK",6,36,0,20.3,47.0,1.01,99.1,46.2,16.67,221.3,44.7,9.75,1.29],["BALAMINES",2,9,0,20.2,34.3,-1.8,169.7,34.2,4.83,677.9,33.1,-9.53,0.68],["ZFCVINDIA",0,3,0,20.2,50.5,-5.35,104.1,45.3,-4.4,315.8,54.3,1.59,1.21],["PAISALO",9,23,0,20.1,35.3,-2.47,104.3,46.1,-1.76,871.0,33.3,-7.83,1.19],["BAJAJHFL",9,23,0,19.8,59.5,0.6,154.6,59.7,-1.46,580.3,52.3,-3.08,0.73],["MEDANTA",11,28,0,19.5,59.4,-1.4,148.5,57.8,3.16,859.3,48.6,12.0,0.75],["NEOGEN",2,9,0,19.4,47.0,-4.86,215.2,38.8,10.98,835.9,40.8,-0.58,0.5],["SJS",0,3,0,19.4,67.8,1.52,169.8,65.9,3.54,588.8,57.9,4.34,0.64],["CONCORDBIO",11,46,0,19.3,68.7,-2.19,96.2,49.7,-13.63,417.9,40.6,-57.96,1.25],["HCG",11,28,0,19.3,69.9,-0.83,55.3,59.9,-6.99,156.8,62.6,-3.19,2.69],["CAPLIPOINT",11,46,0,19.0,44.9,-1.75,244.3,31.7,-3.08,501.0,40.0,0.37,0.42],["CRISIL",9,23,0,18.9,57.4,-2.47,75.1,53.1,-4.15,457.0,49.2,-5.37,1.68],["RBA",6,36,0,18.7,42.6,0.77,220.8,57.1,-3.6,973.2,45.4,-3.27,0.46],["SIGNATURE",17,48,0,18.7,14.5,-0.13,287.5,44.2,4.5,632.0,36.4,8.53,0.35],["JAYNECOIND",1,34,0,18.6,37.4,-0.54,139.9,50.8,-1.39,754.7,38.1,-8.99,0.77],["CCL",8,1,0,18.4,49.5,1.11,121.4,53.8,2.47,507.9,47.8,-10.14,0.89],["CLEANMAX",16,47,0,18.4,53.4,-2.28,258.1,40.7,0.86,726.0,47.9,-0.85,0.38],["MSUMI",0,3,0,18.4,48.0,0.23,103.1,53.6,-0.81,1384.7,37.9,15.27,1.09],["BAJAJCON",8,44,0,18.3,52.3,-3.97,198.9,32.8,2.32,903.5,32.7,-20.27,0.51],["NEWGEN",12,32,0,18.3,48.6,-1.33,146.9,42.9,-3.97,824.1,29.0,-9.05,0.71],["IRB",3,12,0,18.1,43.0,-3.51,236.1,34.8,5.47,499.3,39.4,1.97,0.41],["PTC",16,47,0,18.1,64.3,-1.53,119.8,62.9,-3.13,406.0,57.9,-9.23,0.89],["CRAFTSMAN",0,3,0,18.0,41.0,0.51,213.5,45.3,4.09,1211.1,49.0,1.25,0.46],["GILLETTE",8,44,0,17.9,53.1,-2.2,109.7,41.7,-4.47,294.5,49.6,1.1,0.98],["KRBL",8,1,0,17.9,31.4,-2.96,171.3,42.7,2.91,887.9,23.4,4.3,0.58],["IRCON",3,12,0,17.7,29.0,-1.92,305.7,27.2,2.18,702.4,28.6,2.16,0.31],["EIEL",21,42,0,17.5,47.3,-0.02,70.8,47.7,-5.41,287.6,35.0,-7.3,1.64],["SHYAMMETL",1,34,0,17.5,54.7,0.01,327.0,50.0,3.62,1239.6,46.4,15.28,0.28],["TI",8,6,0,17.4,47.1,-0.96,146.1,51.8,5.4,595.9,52.0,-5.99,0.68],["VIPIND",5,14,0,17.4,42.7,1.22,135.2,61.4,-3.56,194.7,59.8,-12.58,0.74],["ENTERO",6,49,0,17.1,37.6,-0.26,510.8,31.5,11.94,1023.9,32.3,23.36,0.17],["EIDPARRY",8,25,0,17.0,49.8,-1.03,162.1,53.5,-1.17,404.8,50.2,-6.28,0.58],["ABFRL",6,49,0,16.9,61.8,-2.42,147.4,50.7,-8.23,391.9,47.1,-15.33,0.65],["ICIL",20,52,0,16.7,34.6,-0.26,215.9,36.1,8.95,1042.9,26.9,17.3,0.42],["NCC",3,12,0,16.6,54.4,-1.37,289.9,39.3,8.41,603.2,41.6,5.85,0.3],["CSBBANK",9,5,0,16.4,45.6,3.85,68.5,48.8,3.85,271.3,39.7,-1.82,1.58],["ZENSARTECH",12,32,0,16.4,45.2,-1.9,250.3,39.3,-4.71,1928.5,33.6,9.99,0.35],["ESCORTS",1,2,0,16.3,54.7,0.09,140.6,50.7,-2.27,549.4,45.0,-10.6,0.65],["SHAKTIPUMP",1,34,0,16.3,40.4,-2.43,612.0,14.9,3.95,914.6,24.0,-12.38,0.14],["NAVA",16,47,0,16.2,42.2,-3.16,351.4,15.9,4.14,502.9,26.2,2.18,0.24],["SENORES",11,46,0,16.2,45.7,-2.28,158.8,44.4,-3.38,944.0,40.0,-10.43,0.57],["HCC",3,12,0,16.1,53.1,-2.44,154.8,44.9,-4.72,571.3,42.8,-10.46,0.58],["SCHNEIDER",1,18,0,15.9,48.0,-3.4,223.0,38.4,-9.76,469.0,41.9,-14.28,0.38],["TORNTPOWER",16,47,0,15.9,45.5,0.3,126.3,52.0,-3.22,490.3,52.6,-1.26,0.72],["VGUARD",5,14,0,15.9,58.9,-2.53,159.9,50.6,3.02,1354.7,20.8,0.66,0.55],["HDBFS",9,23,0,15.8,61.0,-0.07,268.2,61.6,6.43,1586.1,55.4,-3.04,0.31],["CEMPRO",3,12,0,15.7,50.9,-1.23,222.0,48.8,0.87,1373.3,45.6,12.58,0.38],["METROPOLIS",11,28,0,15.7,53.4,1.76,70.5,55.8,0.55,278.1,51.2,9.28,1.44],["SMLMAH",1,2,0,15.6,51.5,-1.82,173.0,48.0,1.48,782.5,43.3,-17.04,0.5],["AARTIIND",2,9,0,15.4,44.5,-1.55,218.9,42.7,7.04,871.8,41.9,-4.7,0.38],["ELECON",1,18,0,15.3,43.9,0.1,173.8,43.6,1.5,869.0,29.5,-8.72,0.48],["PARADEEP",2,22,0,15.3,37.2,-2.56,215.9,43.9,-1.45,893.9,34.2,-5.16,0.38],["UBL",8,6,0,15.3,54.8,-1.63,152.8,63.8,-0.06,1103.1,37.5,-0.88,0.56],["ATGL",15,26,0,15.1,34.2,-0.76,140.3,33.0,-1.82,587.3,30.9,-1.82,0.6],["SHRIPISTON",0,3,0,15.1,71.1,0.06,91.7,58.0,-0.2,488.3,50.6,-1.0,0.98],["STARHEALTH",9,35,0,14.9,52.0,-0.85,140.8,52.3,4.74,537.8,58.6,2.53,0.59],["ACI",2,9,0,14.8,43.3,-2.51,239.4,30.7,4.46,545.9,42.0,-5.63,0.33],["SHAILY",5,14,0,14.8,43.5,-1.14,130.5,45.8,4.74,807.9,46.2,-0.78,0.64],["STAR",11,46,0,14.8,55.5,-2.81,142.9,52.0,-2.13,895.5,49.4,-9.1,0.58],["AAVAS",9,23,0,14.7,58.4,-0.77,147.9,65.7,-1.7,499.5,66.0,-8.57,0.55],["TTML",19,50,0,14.6,24.3,-1.37,940.1,6.9,5.8,3425.1,7.0,10.2,0.08],["GOKULAGRO",8,1,0,14.3,26.5,-0.7,44.5,34.3,0.69,160.0,38.1,8.04,2.37],["BRIGADE",17,48,0,14.2,48.9,-1.26,114.4,51.0,-3.71,409.8,48.1,-7.28,0.71],["PARKHOSPS",11,28,0,14.2,52.4,-4.13,195.7,36.9,0.19,358.5,43.3,1.57,0.39],["CEATLTD",0,3,0,14.1,42.8,-0.9,148.1,45.9,1.06,696.4,42.1,4.48,0.53],["PRAJIND",1,33,0,14.1,49.5,-2.7,104.1,47.4,-3.14,517.7,36.1,-13.66,0.78],["TARC",17,48,0,14.0,37.7,-1.34,141.9,37.1,-0.15,631.2,18.3,-2.09,0.55],["TBOTEK",6,36,0,14.0,67.8,-2.2,47.9,54.5,0.15,334.1,58.0,-5.35,2.07],["CMSINFO",18,11,0,13.8,64.9,-1.18,62.1,65.2,-2.45,234.9,62.7,-2.63,1.42],["USHAMART",1,34,0,13.7,45.3,-2.44,78.0,42.2,-3.62,428.5,56.1,-3.49,1.06],["YATHARTH",11,28,0,13.7,41.0,0.77,127.9,38.9,4.07,669.4,35.6,8.65,0.6],["ACMESOLAR",16,47,0,13.5,59.6,-2.88,146.9,48.3,-1.35,780.9,46.9,-4.13,0.51],["LXCHEM",2,9,0,13.4,52.5,-2.6,73.9,44.2,-8.07,322.0,41.6,-16.12,1.11],["ASHAPURMIN",14,38,0,13.3,49.4,-2.97,113.7,50.6,-6.98,283.8,50.2,-16.91,0.66],["INDIAGLYCO",8,6,0,13.3,43.0,-6.06,83.5,43.3,-6.01,611.5,20.1,-16.41,0.95],["NSLNISP",14,21,0,13.3,30.4,-1.46,171.2,34.5,0.15,438.3,37.4,0.81,0.42],["VISL",14,21,0,13.3,61.1,-1.44,136.9,56.7,-5.08,970.6,49.1,-13.87,0.54],["JSWCEMENT",4,8,0,13.2,47.6,0.23,615.1,48.3,2.32,903.7,48.3,9.29,0.11],["JKTYRE",0,3,0,13.1,41.0,-1.57,134.5,38.4,-1.15,448.0,34.2,6.38,0.54],["PCBL",2,9,0,13.1,51.3,-1.86,93.3,43.3,-2.15,428.6,38.2,-11.39,0.82],["GOLDIAM",5,14,0,12.9,59.6,-3.24,80.9,48.1,-5.93,257.2,44.1,-2.79,0.95],["EMIL",6,49,0,12.8,46.6,-2.41,157.9,42.1,-11.71,677.8,38.6,-25.97,0.44],["ABBOTINDIA",11,46,0,12.6,62.3,-1.74,162.7,58.7,-2.35,445.4,58.1,-1.2,0.42],["EPL",1,34,0,12.6,53.9,0.06,97.6,50.0,3.62,437.6,51.9,0.41,0.74],["NTPCGREEN",16,47,0,12.6,49.3,-0.77,152.3,51.9,-1.63,514.7,51.8,-10.24,0.45],["RAILTEL",19,50,0,12.6,37.7,-3.1,150.5,29.6,2.02,401.3,31.2,-3.18,0.46],["INOXINDIA",1,34,0,12.3,42.5,-3.16,163.6,43.4,-4.83,568.3,45.0,-8.06,0.41],["SONATSOFTW",12,32,0,12.3,35.9,-3.09,197.1,32.3,1.43,720.5,38.1,-3.38,0.33],["TMB",9,5,0,12.3,48.0,-0.52,94.4,44.8,7.64,349.9,43.4,2.5,0.75],["UTLSOLAR",1,18,0,12.3,55.7,-0.84,77.0,53.4,-11.19,212.2,52.9,-17.76,0.95],["JSFB",9,5,0,12.1,56.0,2.14,93.4,55.6,4.41,655.9,39.8,-15.74,0.74],["MINDACORP",0,3,0,12.1,45.7,-4.01,106.8,47.5,1.84,506.7,43.2,7.53,0.64],["SUDARSCHEM",2,9,0,12.0,46.7,-0.21,204.7,30.3,6.47,440.4,40.1,0.98,0.31],["WEBELSOLAR",1,18,0,12.0,61.1,-4.82,83.3,49.8,-6.17,232.5,53.6,-2.21,0.84],["ELECTCAST",1,34,0,11.8,45.2,-2.29,53.9,44.8,-2.56,211.5,46.6,-13.52,1.4],["TATAINVEST",9,23,0,11.8,42.7,-1.69,66.7,42.1,0.8,297.9,41.5,-6.47,1.08],["FACT",2,22,0,11.7,25.9,-1.76,520.8,8.2,4.52,706.0,10.6,8.04,0.12],["COHANCE",11,46,0,11.6,35.7,-0.22,196.0,33.3,1.92,758.0,38.3,2.69,0.31],["KAJARIACER",5,14,0,11.6,61.7,-2.03,319.1,69.5,-2.35,998.6,66.6,-3.85,0.19],["SWANCORP",2,9,0,11.6,38.7,-1.56,82.2,39.4,-7.99,356.1,37.6,-16.67,0.82],["SUMICHEM",2,22,0,11.5,46.6,-0.55,91.2,47.1,5.14,489.6,49.0,-14.38,0.72],["SAFARI",5,14,0,11.4,45.1,2.46,85.5,39.5,10.24,235.7,43.2,3.97,0.77],["VTL",20,52,0,11.3,56.1,-0.37,183.7,28.9,-1.55,320.9,38.1,-1.61,0.33],["SJVN",16,47,0,11.2,37.2,-1.45,142.2,37.5,-1.69,1033.1,31.0,-0.33,0.43],["SUPRIYA",11,46,0,11.2,50.0,-1.55,437.9,29.9,-28.44,605.0,34.0,-28.84,0.13],["SUNDARMFIN",9,23,0,11.1,59.8,-1.12,113.5,56.5,1.61,459.6,54.5,1.04,0.54],["CREDITACC",9,23,0,11.0,48.1,-0.76,171.3,55.1,-0.6,1083.9,46.1,-13.67,0.34],["SAMHI",6,36,0,11.0,53.0,-1.84,88.7,54.6,-0.84,303.1,53.2,12.88,0.71],["IKS",12,31,0,10.9,51.8,-0.93,171.3,61.8,-7.87,433.9,61.6,-6.4,0.34],["JUBLINGREA",2,9,0,10.8,60.9,-0.03,80.8,50.2,1.64,658.1,40.5,-8.33,0.78],["KISSHT",9,23,0,10.8,44.0,-0.72,177.5,37.8,5.68,823.5,40.4,-5.45,0.32],["TRANSRAILL",1,18,0,10.7,47.6,-2.21,114.9,37.0,-0.59,770.1,21.0,-8.74,0.51],["HONAUT",1,33,0,10.6,38.3,-1.07,72.5,41.9,-0.49,315.4,46.9,-8.37,0.86],["ASHOKA",3,12,0,10.5,39.8,-3.58,736.7,7.0,0.81,824.5,10.8,1.65,0.07],["JBMA",0,3,0,10.4,45.5,-1.92,79.5,41.9,-3.09,364.1,37.0,-9.6,0.75],["PDSL",20,52,0,10.4,49.4,0.93,109.6,36.2,3.48,709.3,16.0,21.7,0.52],["ECLERX",18,11,0,10.3,41.1,-0.66,133.8,48.7,-1.3,992.0,40.8,-20.31,0.42],["JKPAPER",10,43,0,10.2,42.3,-2.06,53.7,46.8,-1.0,213.6,44.8,-8.13,1.17],["RALLIS",2,22,0,10.2,51.1,-0.95,93.6,71.2,-2.43,246.1,57.2,-7.55,0.61],["AEGISVOPAK",15,40,0,10.1,43.9,-2.15,195.0,30.0,18.23,475.1,35.3,-0.93,0.27],["ATUL",2,9,0,10.1,56.8,-0.69,87.2,56.2,-2.46,578.6,49.3,-14.09,0.66],["BANCOINDIA",0,3,0,10.0,40.2,-0.98,314.6,15.2,8.9,378.8,20.7,12.16,0.16],["IXIGO",6,36,0,10.0,35.0,1.64,134.3,25.3,1.26,2044.3,11.5,19.79,0.4],["NORTHARC",9,23,0,9.9,52.6,-3.03,90.2,55.6,-2.74,410.6,50.3,-5.54,0.61],["EMBDL",17,48,0,9.8,47.4,-1.7,69.1,42.6,-2.57,253.0,43.9,-7.03,0.83],["NEPHROPLUS",11,28,0,9.8,47.5,-1.39,37.0,45.9,6.45,170.1,50.3,4.03,1.79],["RITES",3,12,0,9.8,49.1,-1.93,126.2,37.6,-2.44,733.9,16.5,-4.49,0.42],["ENDURANCE",0,3,0,9.7,59.3,-0.22,97.6,58.5,0.6,469.8,57.7,4.67,0.55],["ROUTE",19,50,0,9.6,57.3,-3.64,57.3,46.0,-3.92,189.0,40.5,-1.03,1.01],["PNCINFRA",3,12,0,9.5,36.3,-0.16,58.1,48.3,-1.23,298.5,36.5,-14.06,0.98],["PRECWIRE",1,34,0,9.5,39.1,-2.0,130.2,33.8,-5.7,414.7,39.9,-17.73,0.4],["SBFC",9,23,0,9.5,53.1,-2.66,59.5,53.1,-1.51,329.7,36.6,-1.74,0.95],["MAPMYINDIA",12,32,0,9.4,44.3,-1.51,77.7,38.2,-0.1,289.2,32.1,-5.24,0.69],["PICCADIL",8,6,0,9.4,40.5,0.05,117.2,39.7,-6.24,268.2,41.6,-5.32,0.44],["WHIRLPOOL",5,14,0,9.4,37.2,0.78,246.8,23.7,1.51,666.7,30.6,-1.37,0.2],["GNFC",2,9,0,9.2,43.6,0.19,120.1,49.8,2.19,566.8,49.4,-18.69,0.41],["DYNAMATECH",1,33,0,9.1,32.3,-1.86,101.9,36.1,-0.26,475.5,39.1,-10.6,0.49],["RELAXO",5,14,0,9.1,35.6,-4.52,29.7,46.9,-3.31,73.9,45.7,-5.97,2.21],["SUNFLAG",1,34,0,9.0,69.1,-2.16,40.9,59.0,0.5,170.3,54.6,-10.06,1.42],["DBREALTY",17,48,0,8.9,46.2,0.33,51.8,46.2,-3.55,169.6,48.3,-7.25,1.04],["MOIL",14,38,0,8.9,50.6,-2.29,62.1,46.7,-1.9,262.4,48.3,-8.16,0.84],["ARVINDFASN",6,49,0,8.8,52.8,-0.51,87.5,63.1,-3.87,242.3,61.3,-16.72,0.56],["CHALET",6,36,0,8.8,54.7,0.64,36.6,47.5,0.81,158.5,51.9,1.13,1.57],["CMPDI",18,11,0,8.8,44.6,-1.22,129.1,38.0,1.39,395.3,41.4,-9.62,0.37],["CHOLAHLDNG",9,23,0,8.7,42.0,-2.3,193.3,34.2,0.97,566.7,49.1,2.99,0.24],["IMFA",14,21,0,8.7,64.5,-2.96,51.9,63.3,-6.19,241.8,48.2,-10.65,1.01],["TIMKEN",1,34,0,8.7,56.5,-0.06,49.0,51.3,-0.2,306.9,59.5,7.96,1.07],["KITEX",20,52,0,8.6,34.6,1.65,46.9,38.0,-6.13,493.0,15.6,12.56,1.12],["MMTC",18,11,0,8.6,31.6,-3.44,167.8,15.3,-0.42,251.7,22.4,-7.94,0.27],["SANDUMA",14,21,0,8.6,47.5,-0.27,60.4,41.1,2.99,367.7,24.8,3.3,0.83],["POWERMECH",3,12,0,8.5,37.2,-0.23,132.1,22.8,5.73,252.0,32.7,-2.75,0.34],["RCF",2,22,0,8.5,41.3,-2.8,109.2,27.7,3.71,250.9,32.0,0.35,0.42],["SUNTECK",17,48,0,8.5,58.5,-1.3,35.2,57.6,2.89,722.9,10.3,12.24,1.59],["TRIDENT",20,52,0,8.5,42.5,-0.81,65.0,38.4,-2.14,907.3,12.4,4.61,0.76],["CLEAN",2,9,0,8.4,36.8,-2.31,79.2,44.2,4.21,403.9,45.1,-13.6,0.59],["RAMCOCEM",4,8,0,8.3,62.7,1.16,77.0,60.9,2.16,357.3,57.6,3.12,0.61],["ABSLAMC",9,7,0,8.2,48.6,0.09,78.0,52.8,0.3,453.6,45.4,-7.61,0.58],["SARDAEN",14,21,0,8.2,53.9,-0.59,54.3,48.2,-1.63,222.8,47.7,-8.46,0.88],["ACC",4,8,0,8.0,44.5,0.23,86.1,47.6,-0.31,605.1,47.4,7.66,0.51],["QUESS",18,11,0,8.0,34.1,-0.16,85.4,28.5,4.08,185.9,40.5,-1.16,0.51],["UCOBANK",9,5,0,8.0,37.8,-0.68,94.1,38.4,3.39,283.9,34.8,2.96,0.47],["BLS",6,36,0,7.9,44.6,-1.93,87.2,43.1,-0.79,712.9,26.2,2.26,0.5],["LTFOODS",8,1,0,7.9,55.0,-0.06,89.7,50.2,2.12,351.4,43.4,1.53,0.48],["MASTEK",12,32,0,7.8,39.1,-1.67,61.3,44.6,1.14,413.9,42.6,-13.71,0.73],["FSL",18,11,0,7.7,36.9,-1.34,134.9,35.7,-0.62,853.8,32.3,-0.4,0.3],["GMRP&UI",16,47,0,7.7,39.0,1.74,40.9,52.0,-0.72,146.3,48.7,-9.56,1.17],["HAPPSTMNDS",12,32,0,7.7,41.7,-1.58,51.0,40.6,-2.8,348.2,37.4,-4.84,0.89],["AFCONS",3,12,0,7.6,55.7,-2.93,52.3,49.4,-1.74,262.9,42.4,-11.42,0.85],["PGIL",20,52,0,7.6,46.2,-1.38,161.3,31.8,-1.8,371.6,39.3,0.93,0.25],["SHARDACROP",2,22,0,7.6,43.9,-1.44,64.6,43.6,6.35,237.2,39.5,-0.81,0.66],["SUVEN",11,28,0,7.6,43.9,-3.2,62.1,33.9,-2.61,354.8,32.9,-5.8,0.7],["OSWALPUMPS",1,34,0,7.5,41.2,-0.83,91.5,37.5,0.22,277.0,40.8,-12.28,0.45],["SHILCTECH",1,18,0,7.4,73.4,-3.55,33.6,58.9,-3.42,138.7,48.0,-12.45,1.42],["SUDEEPPHRM",2,9,0,7.4,53.8,-2.46,117.9,48.2,-1.73,594.4,44.2,10.85,0.33],["CANFINHOME",9,23,0,7.3,50.8,-1.98,91.2,55.7,3.01,253.0,58.3,4.24,0.44],["NIACL",9,35,0,7.3,37.9,-1.17,55.6,37.0,-1.49,341.9,29.4,-15.76,0.76],["GSFC",2,22,0,7.2,41.3,-1.31,129.6,29.8,1.24,276.6,40.1,-3.12,0.29],["WAAREERTL",1,18,0,7.2,42.5,-2.65,50.5,38.1,-3.22,416.5,29.3,-10.42,0.83],["LLOYDSENT",14,37,0,7.1,46.7,-2.86,67.3,49.3,3.55,410.9,41.8,-9.76,0.59],["ATLANTAELE",1,18,0,7.0,49.4,-2.58,58.7,43.6,0.58,444.1,46.8,-17.75,0.68],["BERGEPAINT",5,14,0,7.0,51.3,-1.09,97.7,48.3,-6.87,297.4,44.9,-1.1,0.39],["CMRGREEN",1,34,0,6.9,60.7,-4.93,83.9,23.3,-1.79,171.9,43.0,-3.1,0.45],["IONEXCHANG",21,42,0,6.9,47.9,-2.43,63.2,46.5,-0.34,252.0,40.0,-19.66,0.61],["POLYMED",11,27,0,6.7,47.2,0.18,73.7,51.9,5.12,284.7,47.6,5.98,0.5],["RTNPOWER",16,47,0,6.6,44.5,-2.58,64.7,41.9,1.34,186.8,43.4,2.41,0.57],["ALKYLAMINE",2,9,0,6.5,42.6,-1.39,47.2,39.9,2.09,260.4,32.6,-15.05,0.8],["STYLAMIND",5,14,0,6.5,43.6,0.34,51.3,47.2,4.94,303.2,36.1,-2.43,0.72],["BHARATCOAL",15,13,0,6.3,51.0,-1.27,56.4,44.2,-0.73,404.0,25.0,-4.92,0.63],["INDIAMART",6,49,0,6.3,53.6,-2.1,79.2,48.8,-0.11,300.7,53.1,-2.59,0.43],["CRAMC",9,7,0,6.2,54.9,1.25,42.0,57.3,-0.43,121.6,54.5,3.37,0.86],["GRINDWELL",1,34,0,6.2,54.2,-4.09,68.9,62.7,-4.41,190.5,47.0,-5.56,0.49],["KNRCON",3,12,0,6.2,50.5,-2.2,103.8,29.9,-0.43,211.1,38.3,-5.81,0.32],["RENUKA",8,1,0,6.2,44.0,-1.94,58.8,46.0,-2.47,332.8,39.4,-20.42,0.59],["CIEINDIA",0,3,0,6.1,54.4,-1.34,66.6,46.0,0.44,204.2,52.0,-4.47,0.5],["LATENTVIEW",12,32,0,6.0,45.5,-3.19,57.8,46.8,-0.31,347.2,34.8,-17.24,0.58],["WESTLIFE",6,36,0,6.0,42.5,0.02,75.5,51.8,2.3,819.8,24.6,11.83,0.43],["NETWORK18",13,20,0,5.9,41.9,-2.37,51.8,46.0,-3.09,255.5,34.5,-0.64,0.64],["POWERICA",1,18,0,5.9,47.6,2.21,47.6,53.4,-2.61,181.1,57.7,-18.51,0.7],["SOBHA",17,48,0,5.9,36.6,-1.57,94.2,49.3,-3.13,560.0,37.0,3.84,0.34],["MANYAVAR",6,49,0,5.8,61.3,-2.69,41.4,50.8,-8.82,114.9,50.0,-10.2,0.82],["SUNDRMFAST",0,3,0,5.7,58.5,-1.36,41.8,54.4,-3.65,228.7,56.2,-6.89,0.79],["LUMAXIND",0,3,0,5.6,38.3,1.29,37.0,42.5,5.96,167.6,35.6,7.85,0.89],["AMAGI",12,31,0,5.5,47.5,0.77,79.2,52.4,-3.03,357.4,36.3,-3.46,0.37],["RESPONIND",5,14,0,5.5,11.6,-0.3,14.7,26.1,-3.53,140.3,21.3,-11.66,3.0],["AADHARHFC",9,23,0,5.4,58.2,-1.97,68.1,54.5,-3.25,243.6,59.8,-4.02,0.43],["ADVENZYMES",11,46,0,5.4,70.7,-0.97,32.1,69.9,-1.21,144.4,52.8,4.72,1.02],["FEDFINA",9,23,0,5.4,59.7,-2.52,56.2,53.7,-2.07,370.0,43.7,-2.83,0.53],["AIIL",9,23,0,5.3,41.0,-1.97,56.2,49.1,-0.74,258.0,38.8,2.84,0.52],["FINPIPE",1,34,0,5.2,49.4,-0.77,55.9,43.2,1.98,175.1,44.1,-2.61,0.52],["AURIONPRO",12,32,0,5.1,55.7,-3.74,40.0,47.6,-4.25,310.4,38.7,-7.25,0.73],["CANHLIFE",9,35,0,5.0,27.8,-0.36,109.8,30.1,8.07,252.7,44.8,-0.78,0.24],["SHAREINDIA",9,7,0,5.0,31.8,-0.97,60.5,31.2,-3.46,704.8,14.1,-9.62,0.45],["DEVYANI",6,36,0,4.9,42.5,-2.59,83.9,34.4,-2.09,411.6,30.8,3.07,0.31],["PGHL",11,46,0,4.9,51.7,-3.68,31.0,52.2,-0.17,166.7,45.1,6.94,0.94],["CAMPUS",5,14,0,4.8,53.6,1.44,30.6,48.0,-0.77,168.9,46.6,0.75,0.93],["GUJALKALI",2,9,0,4.8,31.6,0.09,53.3,20.9,-3.03,485.3,9.5,-2.04,0.49],["KSCL",8,1,0,4.8,54.1,-1.65,34.9,46.7,4.61,170.1,36.3,-0.95,0.79],["CELLO",5,14,0,4.7,42.8,-0.12,55.5,43.5,-2.1,268.3,45.5,-2.41,0.46],["JUSTDIAL",6,49,0,4.7,34.3,-2.39,35.1,35.1,-1.17,2275.3,8.0,-1.26,0.77],["KIRLOSBROS",1,34,0,4.7,39.0,-1.31,39.7,42.1,-3.72,459.0,18.5,-5.5,0.68],["ELLEN",2,9,0,4.6,52.8,-1.69,59.8,50.7,-8.15,268.2,50.5,-16.93,0.41],["BATAINDIA",5,14,0,4.4,51.0,-1.54,43.9,43.0,-0.85,315.1,42.4,2.08,0.56],["NUVOCO",4,8,0,4.2,46.1,1.19,28.2,43.5,-0.12,207.8,37.4,7.57,0.87],["EIHOTEL",6,36,0,4.1,52.6,-1.67,62.7,45.2,1.14,256.3,34.3,6.61,0.35],["JYOTHYLAB",8,29,0,4.0,50.1,-1.9,48.4,49.9,-3.33,232.7,33.5,1.43,0.45],["CEIGALL",3,12,0,3.9,51.6,-1.93,46.6,43.8,0.57,252.1,45.7,0.18,0.45],["UTIAMC",9,7,0,3.9,49.8,-0.79,44.4,52.3,0.11,177.6,54.5,-4.67,0.49],["HERITGFOOD",8,25,0,3.8,41.2,-0.35,27.8,46.0,1.95,223.8,37.5,-7.26,0.79],["CAPILLARY",12,32,0,3.7,54.7,-2.09,28.4,44.0,-0.36,388.6,26.0,-8.83,0.75],["NIVABUPA",9,35,0,3.7,60.1,-1.7,48.3,50.9,0.87,238.6,61.9,-1.48,0.41],["ABLBL",6,49,0,3.6,44.5,-1.24,62.4,54.5,-0.26,214.0,52.5,4.83,0.31],["GAEL",8,1,0,3.6,45.1,0.29,54.2,57.5,-3.55,249.5,49.6,-17.87,0.36],["RAYMONDLSL",20,52,0,3.6,47.8,-0.93,36.3,39.0,1.63,255.0,42.9,-4.55,0.54],["VAIBHAVGBL",5,14,0,3.6,51.7,-1.29,34.0,48.5,2.19,220.9,44.7,-19.11,0.59],["VMART",6,49,0,3.6,48.1,2.58,26.0,46.8,2.96,126.6,44.7,-4.25,0.81],["WEWORK",18,11,0,3.6,48.4,1.48,39.9,54.9,4.51,182.0,49.7,4.4,0.49],["RATNAMANI",1,34,0,3.5,54.3,-2.07,38.7,39.5,-0.76,111.2,46.7,-5.27,0.49],["GODREJAGRO",8,25,0,3.4,50.6,-1.0,59.6,23.4,-1.35,196.1,44.3,-6.62,0.3],["SFL",5,14,0,3.3,59.0,-1.57,126.8,61.4,10.35,294.8,53.1,-5.17,0.13],["INDIGOPNTS",5,14,0,3.2,50.3,-1.65,42.1,48.4,5.19,250.0,40.5,-7.04,0.41],["PFIZER",11,46,0,3.2,49.1,-0.76,54.3,57.1,-1.0,323.4,38.9,-2.72,0.32],["IFBIND",5,14,0,3.1,57.2,-2.09,17.9,55.2,-0.26,80.6,54.3,-7.96,1.06],["INDIACEM",4,8,0,3.1,35.9,-3.43,41.2,28.1,-2.8,3487.6,4.9,13.94,0.41],["REFEX",21,42,0,3.1,48.5,-1.06,22.8,45.8,-0.42,135.9,45.8,-13.55,0.79],["SPLPETRO",2,9,0,3.1,52.4,-0.44,35.9,54.5,0.42,140.4,50.2,-10.09,0.46],["ZYDUSWELL",8,25,0,3.0,45.6,-0.81,32.4,44.6,-1.8,289.1,19.3,-9.85,0.51],["SUBROS",1,34,0,2.8,50.8,-2.03,27.5,55.6,-0.22,191.5,28.9,-11.48,0.57],["DOMS",8,29,0,2.3,48.2,0.22,38.4,70.0,-1.53,222.4,61.1,-3.39,0.32],["TTKPRESTIG",5,14,0,2.3,49.8,-0.28,483.7,11.2,2.24,518.9,13.9,7.78,0.02],["BIRLACORPN",4,8,0,2.1,42.2,-0.95,19.8,55.8,-1.31,113.7,62.6,3.34,0.6],["KANSAINER",5,14,0,2.1,55.2,-1.57,41.1,56.8,-3.08,159.3,56.9,10.41,0.26],["NFL",2,22,0,2.1,40.5,-1.63,46.3,29.2,3.87,99.0,35.1,1.9,0.24],["HGINFRA",3,12,0,2.0,49.7,-0.97,21.1,45.0,1.17,83.6,42.4,-1.25,0.53],["JAIBALAJI",14,21,0,2.0,59.7,-2.43,24.8,63.5,-4.83,159.4,55.9,-6.78,0.43],["DATAMATICS",12,31,0,1.9,45.5,-0.86,13.4,50.2,-3.02,107.3,32.7,-6.69,0.81],["DBL",3,12,0,1.9,50.1,-1.44,51.6,27.3,1.59,128.3,36.2,1.93,0.19],["VESUVIUS",1,34,0,1.9,61.7,-1.63,12.2,57.5,-2.45,49.3,49.8,-11.73,0.9],["WAKEFIT",5,14,0,1.9,65.4,0.07,11.1,56.7,-3.22,55.6,48.5,0.63,1.01],["AVL",6,49,0,1.5,38.5,0.34,151.3,17.3,8.85,234.9,29.5,-2.02,0.05],["SAPPHIRE",6,36,0,1.5,53.8,-2.45,34.3,50.1,-1.2,199.8,40.8,3.37,0.23],["PURVA",17,48,0,1.3,56.4,-2.64,10.1,52.8,-2.68,67.0,32.3,-4.35,0.73]],"N":{"d":1,"w":6,"m":21},"R":{"d":"Mon 16 Nov close","w":"6 sessions, 6 Nov – 16 Nov","m":"21 sessions, 15 Oct – 16 Nov"}};
+const MKT_DP=43.8;
+let SEG="all", PER="day";                       // day | week | month
+const IX={day:{to:4,dp:5,ch:6},week:{to:7,dp:8,ch:9},month:{to:10,dp:11,ch:12}};
+function segRows(){ return SEG==="all"?FLAT.D:FLAT.D.filter(d=>SEG==="fno"?d[3]===1:d[3]===0); }
+function sigOf(dp,br,base){ if(dp>=base+6&&br>=55)return"Accumulating"; if(dp<=base-16)return"Churn";
+  if(br<=35)return"Distributing"; return"Neutral"; }
+function sigStock(dp,base){ return dp>=base+9?"Accumulation":dp<=base-26?"Churn":dp<base-11?"Light":"Mixed"; }
+const SIGC={Accumulating:"t-lead",Neutral:"t-impr",Churn:"t-weak",Distributing:"t-lag",
+            Accumulation:"t-lead",Mixed:"t-impr",Light:"t-weak"};
+// share of segment turnover, by key, for a given period index
+function shareMap(rows,keyFn,toIx){
+  const t=new Map(); let g=0;
+  rows.forEach(d=>{ const k=keyFn(d); t.set(k,(t.get(k)||0)+d[toIx]); g+=d[toIx]; });
+  const out=new Map(); t.forEach((v,k)=>out.set(k, g? v/g*100 : 0));
+  return out;
+}
+function flowCell(sh){
+  if(sh==null) return `<span class="tnum hidesm" style="color:var(--fg-faint)">\u2013</span>`;
+  const a = sh>=0.25?"\u2191" : sh<=-0.25?"\u2193" : "\u2192";
+  const c = sh>=0.25?"up" : sh<=-0.25?"down" : "flat";
+  return `<span class="tnum ${c} hidesm" title="share of turnover, today vs the ${FLAT.N.m}-session month">${a} ${sh>0?"+":""}${sh.toFixed(2)}</span>`;
+}
+function build(){
+  const X=IX[PER], rows=segRows();
+  const gTo=rows.reduce((a,d)=>a+d[X.to],0);
+  const gDv=rows.reduce((a,d)=>a+d[X.to]*d[X.dp]/100,0);
+  const base=gTo?gDv/gTo*100:MKT_DP;
+  const dpCls=v=>v>=base?"up":v<base-16?"down":"";
+  const fmt=v=>Math.round(v).toLocaleString("en-IN");
+  // flow = today's share minus the month's share, same key, same segment
+  const secDay=shareMap(rows,d=>d[1],4),   secMon=shareMap(rows,d=>d[1],10);
+  const indDay=shareMap(rows,d=>d[2],4),   indMon=shareMap(rows,d=>d[2],10);
+  const secs=new Map();
+  rows.forEach(d=>{
+    if(!secs.has(d[1]))secs.set(d[1],{to:0,dv:0,up:0,n:0,ind:new Map()});
+    const S=secs.get(d[1]); S.to+=d[X.to]; S.dv+=d[X.to]*d[X.dp]/100; S.n++; if(d[X.ch]>0)S.up++;
+    if(!S.ind.has(d[2]))S.ind.set(d[2],{to:0,dv:0,up:0,n:0,st:[]});
+    const I=S.ind.get(d[2]); I.to+=d[X.to]; I.dv+=d[X.to]*d[X.dp]/100; I.n++; if(d[X.ch]>0)I.up++; I.st.push(d);
+  });
+  const secArr=[...secs.entries()].sort((a,b)=>b[1].to-a[1].to);
+  let h=`<div class="thead"><span></span><span>Sector / Industry / Stock</span>
+    <span>Turnover \u20b9cr</span><span>Share</span><span>Deliv %</span>
+    <span class="hidesm">Flow</span><span class="hidesm">Breadth</span><span class="hidesm">Signal</span></div>`;
+  if(!rows.length||!gTo){ document.getElementById("tree").innerHTML=h+
+    `<div style="padding:18px 14px;color:var(--fg-dim);font-size:13px">No stocks in this view.</div>`; return; }
+  const maxSec=secArr[0][1].to;
+  function cell(lv,id,parent,name,to,sharePct,barPct,dp,flow,br,sig,chg,kids,badge){
+    const caret=kids?`<span class="tw" data-w="1">&#9654;</span>`:`<span class="tw"></span>`;
+    const last = br==null ? `<span class="tnum ${cls(chg)} hidesm">${sgn(chg)}</span>`
+                          : `<span class="tnum hidesm" style="color:var(--fg-dim)">${br}%</span>`;
+    return `<div class="trow lv${lv}" data-id="${id}" data-parent="${parent}" ${lv>0?'hidden':''}>
+      ${caret}
+      <span class="tname">${name}${badge||''}</span>
+      <span class="tshare"><span class="tbarw"><i style="width:${barPct.toFixed(1)}%"></i></span>
+        <span class="tnum">${fmt(to)}</span></span>
+      <span class="tnum" style="color:var(--fg-dim)">${sharePct}</span>
+      <span class="tnum ${dpCls(dp)}">${dp.toFixed(1)}%</span>
+      ${flowCell(flow)}
+      ${last}
+      <span class="tsig ${SIGC[sig]} hidesm">${sig}</span></div>`;
+  }
+  secArr.forEach(([sx,S],i)=>{
+    const sid="s"+i, sdp=S.dv/S.to*100, sbr=Math.round(S.up/S.n*100);
+    const fl=(secDay.get(sx)||0)-(secMon.get(sx)||0);
+    h+=cell(0,sid,"",FLAT.S[sx],S.to,(S.to/gTo*100).toFixed(2)+"%",S.to/maxSec*100,sdp,fl,sbr,sigOf(sdp,sbr,base),null,true,"");
+    const indArr=[...S.ind.entries()].sort((a,b)=>b[1].to-a[1].to);
+    const maxInd=indArr[0][1].to;
+    indArr.forEach(([ix,I],j)=>{
+      if(I.to<3) return;
+      const iid=sid+"i"+j, idp=I.dv/I.to*100, ibr=Math.round(I.up/I.n*100);
+      const ifl=(indDay.get(ix)||0)-(indMon.get(ix)||0);
+      h+=cell(1,iid,sid,FLAT.I[ix],I.to,(I.to/S.to*100).toFixed(1)+"%",I.to/maxInd*100,idp,ifl,ibr,sigOf(idp,ibr,base),null,true,"");
+      const st=[...I.st].sort((a,b)=>b[X.to]-a[X.to]).slice(0,8), maxSt=st[0][X.to];
+      st.forEach((d,k)=>{
+        let bd = SEG==="all" ? `<em class="fb ${d[3]?'fo':'ca'}">${d[3]?'F&amp;O':'cash'}</em>` : '';
+        if(PER==="day" && d[13] && d[13]>=2) bd += `<em class="fb su">${d[13].toFixed(1)}\u00d7 avg</em>`;
+        h+=cell(2,iid+"t"+k,iid,d[0],d[X.to],(d[X.to]/I.to*100).toFixed(1)+"%",d[X.to]/maxSt*100,
+                d[X.dp],null,null,sigStock(d[X.dp],base),d[X.ch],false,bd);
+      });
+    });
+  });
+  const el=document.getElementById("tree");
+  el.innerHTML=h;
+  document.getElementById("segbase").textContent=base.toFixed(1)+"%";
+  document.getElementById("segcount").textContent=rows.length+" stocks \u00b7 \u20b9"+fmt(gTo)+" cr";
+  document.getElementById("pernote").textContent=FLAT.R[PER==="day"?"d":PER==="week"?"w":"m"]
+    +" \u00b7 Flow = today's share of turnover minus its share across the month";
+}
+(function(){
+  const el=document.getElementById("tree");
+  function kids(id){ return el.querySelectorAll(`.trow[data-parent="${id}"]`); }
+  function closeAll(id){ kids(id).forEach(k=>{ k.hidden=true;
+    const w=k.querySelector('.tw[data-w]'); if(w){w.classList.remove("open"); closeAll(k.dataset.id);} }); }
+  el.addEventListener("click",e=>{
+    const r=e.target.closest(".trow"); if(!r)return;
+    const w=r.querySelector('.tw[data-w]'); if(!w)return;
+    if(w.classList.toggle("open")) kids(r.dataset.id).forEach(k=>k.hidden=false);
+    else closeAll(r.dataset.id);
+  });
+  document.getElementById("t-exp").addEventListener("click",()=>{
+    el.querySelectorAll(".trow").forEach(r=>{ r.hidden=false;
+      const w=r.querySelector('.tw[data-w]'); if(w)w.classList.add("open"); }); });
+  document.getElementById("t-col").addEventListener("click",()=>{
+    el.querySelectorAll(".trow").forEach(r=>{ if(!r.classList.contains("lv0"))r.hidden=true;
+      const w=r.querySelector('.tw[data-w]'); if(w)w.classList.remove("open"); }); });
+  function wire(attr,set){
+    document.querySelectorAll("["+attr+"]").forEach(b=>b.addEventListener("click",()=>{
+      set(b.getAttribute(attr));
+      document.querySelectorAll("["+attr+"]").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false"));
+      build(); }));
+  }
+  wire("data-per",v=>PER=v); wire("data-seg",v=>SEG=v);
+  build();
+})();
+
+const CONV=[["HDFCBANK","Financials",1376,62.4],
+["BHARTIARTL","Telecom",1300,63.2],
+["SBIN","Financials",1139,64.3],
+["ICICIBANK","Financials",1101,69.0],
+["ITC","FMCG",671,46.6],
+["LAURUSLABS","Healthcare",637,40.8],
+["BAJFINANCE","Financials",620,68.1],
+["HINDALCO","Metals",531,64.3],
+["DIVISLAB","Healthcare",520,51.5],
+["MARUTI","Auto",508,60.5],
+["TMPV","Auto",500,40.4],
+["COALINDIA","Oil & Gas",490,67.8],
+["RELIANCE","Oil & Gas",485,47.3],
+["ETERNAL","Cons Services",474,54.2]];
+document.getElementById("conv").innerHTML=CONV.map(([s,sec,dv,dp])=>`<div class="srow">
+  <span class="s">${s} <em>${sec}</em></span>
+  <span class="v">${dv.toLocaleString("en-IN")}</span>
+  <span class="v ${dp>=55?'up':dp<40?'flat':''}">${dp.toFixed(1)}%</span></div>`).join("");
+
+const CHURN=[["KAYNES",2912,15.2,-13.12],
+["BELRISE",2137,10.8,9.24],
+["KALYANKJIL",1481,16.5,1.60],
+["TVSSCS",515,9.9,12.23],
+["DEEPAKFERT",493,8.5,7.21],
+["GALLANTT",372,9.7,3.46]];
+document.getElementById("churn").innerHTML=CHURN.map(([s,to,dp,chg])=>`<div class="srow">
+  <span class="s">${s} <em>${(chg>0?"+":"")+chg.toFixed(2)}%</em></span>
+  <span class="v">${to.toLocaleString("en-IN")}</span>
+  <span class="v down">${dp.toFixed(1)}%</span></div>`).join("");
+
+const Q=[
+{s:"PSU Bank",m:6.15,w:6.41,c:0.50},
+{s:"Capital Markets",m:4.65,w:1.70,c:-0.45},
+{s:"FinServices",m:4.51,w:3.05,c:0.57},
+{s:"Pvt Bank",m:3.54,w:3.54,c:0.88},
+{s:"Bank",m:3.54,w:4.31,c:0.89},
+{s:"Services",m:3.49,w:-0.14,c:0.89},
+{s:"Infrastructure",m:3.41,w:-0.51,c:0.64},
+{s:"Realty",m:2.68,w:-0.82,c:-1.34},
+{s:"Healthcare",m:1.83,w:-0.19,c:-0.38},
+{s:"Auto",m:1.81,w:-2.39,c:-1.29},
+{s:"Transport & Log",m:1.70,w:-1.65,c:-0.58},
+{s:"Pharma",m:1.40,w:-0.49,c:-1.53},
+{s:"Oil & Gas",m:0.86,w:-0.99,c:0.42},
+{s:"Media",m:-0.35,w:1.68,c:0.32},
+{s:"IT",m:-1.91,w:-5.00,c:0.03},
+{s:"Cons Durables",m:-2.26,w:0.98,c:0.38},
+{s:"FMCG",m:-2.40,w:0.39,c:1.87},
+{s:"Metal",m:-4.02,w:-3.36,c:-1.50},
+{s:"Chemicals",m:-8.51,w:0.43,c:-0.13}];
+(function(){
+  const W=780,H=420,L=56,R=22,T=20,B=42;
+  const xs=[-9.8,7.4],ys=[-6.2,7.7];
+  const X=v=>L+(v-xs[0])/(xs[1]-xs[0])*(W-L-R);
+  const Y=v=>T+(ys[1]-v)/(ys[1]-ys[0])*(H-T-B);
+  const x0=X(0),y0=Y(0);let g="";
+  g+=`<rect x="${x0}" y="${T}" width="${W-R-x0}" height="${y0-T}" fill="var(--up-fill)"/>`;
+  g+=`<rect x="${L}" y="${T}" width="${x0-L}" height="${y0-T}" fill="var(--accent-soft)" opacity=".7"/>`;
+  g+=`<rect x="${x0}" y="${y0}" width="${W-R-x0}" height="${H-B-y0}" fill="var(--down-fill)" opacity=".45"/>`;
+  for(let v=Math.ceil(xs[0]/4)*4;v<=xs[1];v+=4){const x=X(v);
+    g+=`<line x1="${x}" y1="${T}" x2="${x}" y2="${H-B}" stroke="var(--line-soft)" stroke-width="1"/>`;
+    g+=`<text x="${x}" y="${H-B+15}" text-anchor="middle" font-family="var(--mono)" font-size="10" fill="var(--fg-faint)">${v>0?"+":""}${v}</text>`;}
+  for(let v=-6;v<=3;v++){const y=Y(v);
+    g+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="var(--line-soft)" stroke-width="1"/>`;
+    g+=`<text x="${L-8}" y="${y+3.5}" text-anchor="end" font-family="var(--mono)" font-size="10" fill="var(--fg-faint)">${v>0?"+":""}${v}</text>`;}
+  g+=`<line x1="${x0}" y1="${T}" x2="${x0}" y2="${H-B}" stroke="var(--fg-faint)" stroke-width="1.2"/>`;
+  g+=`<line x1="${L}" y1="${y0}" x2="${W-R}" y2="${y0}" stroke="var(--fg-faint)" stroke-width="1.2"/>`;
+  g+=`<text x="${W-R}" y="${H-8}" text-anchor="end" font-family="var(--mono)" font-size="10" letter-spacing=".07em" fill="var(--fg-faint)">1-MONTH RS →</text>`;
+  const used=[];
+  [...Q].sort((a,b)=>a.m-b.m).forEach(d=>{
+    const cx=X(d.m),cy=Y(d.w);
+    const col=d.m>=0?(d.w>=0?"var(--up)":"var(--warn)"):(d.w>=0?"var(--accent)":"var(--down)");
+    const r=4.2+Math.min(Math.abs(d.c),2.5)*1.5;
+    g+=`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${col}" fill-opacity=".82" stroke="var(--surface)" stroke-width="1.4"/>`;
+    let ly=cy-r-5,lx=cx,anc="middle";
+    while(used.some(u=>Math.abs(u.x-lx)<46&&Math.abs(u.y-ly)<11))ly-=11;
+    if(lx<L+34){anc="start";lx=cx-r-2;}
+    if(lx>W-R-40){anc="end";lx=cx+r+2;}
+    if(ly<T+9)ly=cy+r+11;
+    used.push({x:lx,y:ly});
+    g+=`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anc}" font-family="var(--sans)" font-size="10.5" font-weight="500" fill="var(--fg)">${d.s}</text>`;
+  });
+  document.getElementById("quad").innerHTML=g;
+})();
+</script>
+
+
+</body>
+</html>
